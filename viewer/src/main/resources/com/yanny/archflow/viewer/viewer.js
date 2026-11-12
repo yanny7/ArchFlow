@@ -34,6 +34,7 @@
     const chart = {cy: null, id: null};
     const trail = {entries: [], index: -1};
     let pendingReveal = null;
+    let pendingMenu = null;
     let warned = null;
 
     const graphDrag = panOnDrag(cy);
@@ -53,8 +54,13 @@
         }
     });
     cy.on('cxttap', 'node, edge', event => {
+        const started = layouts;
         pick(event.target);
-        openMenu(event.target, event.renderedPosition);
+        if (layouts === started) {
+            openMenu(event.target, event.renderedPosition);
+        } else {
+            pendingMenu = event.target.id();
+        }
     });
     cy.on('viewport', closeMenu);
     document.getElementById('stage').addEventListener('contextmenu', event => event.preventDefault());
@@ -547,6 +553,7 @@
     }
 
     function closeMenu() {
+        pendingMenu = null;
         document.getElementById('menu').hidden = true;
     }
 
@@ -800,10 +807,16 @@
         const current = ++layouts;
         document.getElementById('busy').hidden = false;
         layout.one('layoutstop', () => {
+            const menu = current === layouts ? pendingMenu : null;
             if (current === layouts) {
                 document.getElementById('busy').hidden = true;
+                pendingMenu = null;
             }
             keepViewport(keep, before);
+            const element = menu ? cy.getElementById(menu) : cy.collection();
+            if (element.nonempty()) {
+                openMenu(element, element.isNode() ? element.renderedPosition() : element.renderedMidpoint());
+            }
         });
         layout.run();
         highlightSelected();
