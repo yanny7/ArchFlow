@@ -18,6 +18,7 @@
   --node: #ffffff;
   --package: #fafafa;
   --type: #e6f4ff;
+  --module: #f9f0ff;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -40,6 +41,7 @@
     --node: #1f1f1f;
     --package: #1d1d1d;
     --type: #111a2c;
+    --module: #1a1325;
   }
 }
 :root[data-theme="dark"] {
@@ -62,6 +64,7 @@
     --node: #1f1f1f;
     --package: #1d1d1d;
     --type: #111a2c;
+    --module: #1a1325;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -134,9 +137,10 @@ a:hover { text-decoration: underline; }
 #legend ul { list-style: none; margin: 0; padding: 0; }
 #legend li { display: flex; align-items: center; gap: 8px; padding: 1px 0; white-space: nowrap; }
 .swatch { width: 40px; height: 16px; flex: none; }
-.swatch rect, .swatch ellipse, .swatch polygon { fill: var(--node); stroke: var(--border); stroke-width: 1; }
+.swatch rect, .swatch ellipse, .swatch polygon, .swatch path { fill: var(--node); stroke: var(--border); stroke-width: 1; }
 .swatch .package { fill: var(--package); }
 .swatch .type { fill: var(--type); }
+.swatch .module { fill: var(--module); }
 .swatch .link { stroke: var(--link); }
 .swatch .arm { fill: var(--muted); font: italic 10px system-ui, sans-serif; text-anchor: middle; }
 .swatch line { stroke: var(--muted); stroke-width: 1.5; }
@@ -145,7 +149,7 @@ a:hover { text-decoration: underline; }
 .swatch.override line + polygon { fill: none; stroke: var(--muted); }
 .swatch.dependency line { stroke-dasharray: 5 3; }
 .swatch.highlight { filter: drop-shadow(0 0 2px var(--link)) drop-shadow(0 0 1px var(--link)); }
-#legend-graph .swatch rect, #legend-graph .swatch polygon:not(line + polygon) { stroke: var(--border-2); stroke-width: 2; }
+#legend-graph .swatch rect, #legend-graph .swatch path, #legend-graph .swatch polygon:not(line + polygon) { stroke: var(--border-2); stroke-width: 2; }
 #legend-graph .swatch .added { stroke: var(--added-2); }
 #legend-graph .swatch .removed { stroke: var(--removed-2); }
 #legend-graph .swatch .changed { stroke: var(--changed-2); }

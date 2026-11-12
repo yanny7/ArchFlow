@@ -7,6 +7,7 @@ import com.yanny.archflow.lang.java.link.Linker;
 import com.yanny.archflow.model.Model;
 
 import java.util.List;
+import java.util.Locale;
 
 public final class JavaLanguage implements Language<FileFacts> {
     private final JavaExtractor extractor = new JavaExtractor();
@@ -24,5 +25,12 @@ public final class JavaLanguage implements Language<FileFacts> {
     @Override
     public Model link(List<FileFacts> facts) {
         return Linker.link(facts);
+    }
+
+    @Override
+    public boolean isTest(String path) {
+        List<String> parts = List.of(path.split("/"));
+        int src = parts.indexOf("src");
+        return src >= 0 && src + 2 < parts.size() && parts.get(src + 1).toLowerCase(Locale.ROOT).contains("test");
     }
 }

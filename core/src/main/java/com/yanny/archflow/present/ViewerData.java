@@ -8,6 +8,7 @@ import com.yanny.archflow.diff.DiffText;
 import com.yanny.archflow.diff.EdgeChange;
 import com.yanny.archflow.diff.ModelDiff;
 import com.yanny.archflow.diff.NodeChange;
+import com.yanny.archflow.lang.Languages;
 import com.yanny.archflow.model.Edge;
 import com.yanny.archflow.model.FlowChart;
 import com.yanny.archflow.model.FlowText;
@@ -102,9 +103,7 @@ public final class ViewerData {
     }
 
     static boolean isTest(String file) {
-        List<String> parts = List.of(file.split("/"));
-        int src = parts.indexOf("src");
-        return src >= 0 && src + 2 < parts.size() && parts.get(src + 1).toLowerCase(Locale.ROOT).contains("test");
+        return Languages.isTest(file);
     }
 
     private static FlowChart chart(Node node, Model model, NodeChange change) {

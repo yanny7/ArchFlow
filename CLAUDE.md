@@ -66,8 +66,9 @@ changed between two commits. It is a core library, a command line, a web viewer 
     caches facts and models and builds the architecture log. `present` turns models into the viewer's JSON
     (`ViewerData`).
 - **Model.**
-  - Nodes: package, type and method, each with its parent and source location; a method also has its number of
-    lines. Field initializers and initializer blocks are the methods `<clinit>` (static) and `<instance-init>`; a
+  - Nodes: package, module, type and method, each with its parent and source location; a method also has its number
+    of lines. A package is only a namespace; a module is a unit that is not a class but holds methods, types and
+    dependencies (an Ada package, a TypeScript file) and may nest. Java makes no modules. Field initializers and initializer blocks are the methods `<clinit>` (static) and `<instance-init>`; a
     record's component accessors are methods even when not written.
   - Edges: call, dependency, and override from a method to each method it overrides or implements. A call through an
     interface or a superclass targets the declared method; views carry it on to the overriding methods.
@@ -81,7 +82,7 @@ changed between two commits. It is a core library, a command line, a web viewer 
     parameter, return, supertype). Call and override places come from the flows and node locations.
 - **Views** are projections from a model to a model (`View`): all functions, outline and dependencies.
   - Options: `minLines` (default 10) and whether external calls show.
-  - The outline keeps packages, types and every method of at least `minLines` lines. A call to a hidden method is
+  - The outline keeps packages, modules, types and every method of at least `minLines` lines. A call to a hidden method is
     carried on to the visible methods it reaches, through further hidden methods and from a hidden method to the
     methods that override it. The outline hides unresolved calls unless external calls show.
   - A view keeps a branch or loop only when it holds a call the view shows. Returns and throws stay in the model only.
@@ -111,13 +112,14 @@ changed between two commits. It is a core library, a command line, a web viewer 
 - Colors come from the Ant Design palette (`viewer.css`): added green, removed red, changed orange, changed inside
   yellow, selection blue. A selected node and an edge in focus take the main shade (step 6 of the light palette, 7 of
   the dark one); an unselected node and a faded edge take the secondary shade (step 3, or 5 of the dark palette).
+  Node fills take step 1: a type blue, a module purple (with rounded bottom corners), a package grey.
 - The last expanded node is the focus: edges that neither start nor end inside it fade.
 - Show: Everything, Changes and neighbours (the changed nodes and the ends of changed edges) or Selection and
   neighbours (picking a neighbour moves the centre). Neighbours are one edge away over the enabled edge kinds; a
   selected box counts with everything inside it. Loading a diff of other commits than the shown ones switches to
   Changes and neighbours.
-- Tests: a type or method from a source set whose name holds `test` (`src/test`, `src/integrationTest`) is a test.
-  Unless Tests is ticked, tests, boxes holding only tests, and their edges and changes are hidden, and a box changed
+- Tests: the language of a file decides whether it is a test (`Language.isTest`); in Java, a type or method from a
+  source set whose name holds `test` (`src/test`, `src/integrationTest`) is a test. Unless Tests is ticked, tests, boxes holding only tests, and their edges and changes are hidden, and a box changed
   inside only by hidden tests is not marked.
 - Nodes cannot be dragged; a drag anywhere pans. Expanding keeps the zoom and holds the toggled node in place.
   Selections form a trail with undo and redo (buttons top right, Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y).

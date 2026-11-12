@@ -11,6 +11,8 @@ public interface Language<F> {
 
     Model link(List<F> facts);
 
+    boolean isTest(String path);
+
     default boolean accepts(String path) {
         return extensions().stream().anyMatch(path::endsWith);
     }

@@ -570,7 +570,7 @@
                 return {id: node.id, partner: null, forced: false, note: elsewhere(file, line, node)};
             }
         }
-        const type = state.graph.nodes.find(node => node.kind === 'type' && node.file === file && available(node.id));
+        const type = state.graph.nodes.find(node => (node.kind === 'type' || node.kind === 'module') && node.file === file && available(node.id));
         const note = exact ? null : 'The file in the editor differs from the shown commit, so only its type is selected.';
         return type ? {id: type.id, partner: null, forced: false, note} : null;
     }
@@ -1177,6 +1177,7 @@
                 'border-width': BORDER.width, 'border-color': color('--border-2'), 'background-color': color('--node')
             }},
             {selector: 'node.package', style: {'background-color': color('--package'), 'shape': 'cut-rectangle'}},
+            {selector: 'node.module', style: {'background-color': color('--module'), 'shape': 'bottom-round-rectangle'}},
             {selector: 'node.type', style: {'background-color': color('--type')}},
             {selector: 'node.method', style: {'font-size': FONT.method, 'corner-radius': METHOD_RADIUS}},
             {selector: 'node', style: {'padding': '0px'}},

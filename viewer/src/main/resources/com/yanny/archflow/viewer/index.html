@@ -66,6 +66,7 @@
     <h3>Nodes</h3>
     <ul>
       <li><svg class="swatch" viewBox="0 0 40 16"><polygon points="6,2 34,2 38,6 38,10 34,14 6,14 2,10 2,6" class="package"/></svg>package</li>
+      <li><svg class="swatch" viewBox="0 0 40 16"><path d="M2,2 H38 V9 Q38,14 33,14 H7 Q2,14 2,9 Z" class="module"/></svg>module: Ada package, TypeScript file</li>
       <li><svg class="swatch" viewBox="0 0 40 16"><rect x="2" y="2" width="36" height="12" rx="4" class="type"/></svg>type</li>
       <li><svg class="swatch" viewBox="0 0 40 16"><rect x="2" y="2" width="36" height="12" rx="6"/></svg>method</li>
       <li><svg class="swatch" viewBox="0 0 40 16"><rect x="2" y="2" width="36" height="12" rx="4" class="type"/><text x="20" y="11" class="count">[n]</text></svg>closed node with n children, double click opens it</li>
@@ -75,7 +76,7 @@
     <ul>
       <li><svg class="swatch" viewBox="0 0 40 16"><line x1="2" y1="8" x2="31" y2="8"/><polygon points="31,4 38,8 31,12"/></svg>call</li>
       <li><svg class="swatch override" viewBox="0 0 40 16"><line x1="2" y1="8" x2="31" y2="8"/><polygon points="31,4 38,8 31,12"/></svg>implements or overrides</li>
-      <li><svg class="swatch dependency" viewBox="0 0 40 16"><line x1="2" y1="8" x2="31" y2="8"/><polygon points="29,3 38,8 29,13 32,8"/></svg>type uses type</li>
+      <li><svg class="swatch dependency" viewBox="0 0 40 16"><line x1="2" y1="8" x2="31" y2="8"/><polygon points="29,3 38,8 29,13 32,8"/></svg>type or module uses another</li>
       <li><svg class="swatch thick" viewBox="0 0 40 16"><line x1="2" y1="8" x2="31" y2="8"/><polygon points="31,4 38,8 31,12"/></svg>several edges merged into one</li>
       <li><svg class="swatch faded" viewBox="0 0 40 16"><line x1="2" y1="8" x2="31" y2="8"/><polygon points="31,4 38,8 31,12"/></svg>outside the last opened node</li>
       <li><svg class="swatch highlight" viewBox="0 0 40 16"><line x1="2" y1="8" x2="31" y2="8"/><polygon points="31,4 38,8 31,12"/></svg>edge of the selected node, or of the picked change</li>
