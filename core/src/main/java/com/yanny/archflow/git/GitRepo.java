@@ -32,7 +32,11 @@ public final class GitRepo implements AutoCloseable {
     private final Repository repository;
 
     public GitRepo(Path dir) throws IOException {
-        repository = new FileRepositoryBuilder().findGitDir(dir.toFile()).setMustExist(true).build();
+        FileRepositoryBuilder builder = new FileRepositoryBuilder().findGitDir(dir.toFile());
+        if (builder.getGitDir() == null) {
+            throw new IOException("Not a git repository: " + dir.toAbsolutePath().normalize());
+        }
+        repository = builder.setMustExist(true).build();
     }
 
     public String resolve(String revision) throws IOException {
