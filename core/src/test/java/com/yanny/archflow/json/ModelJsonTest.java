@@ -1,6 +1,6 @@
 package com.yanny.archflow.json;
 
-import com.yanny.archflow.link.Fixtures;
+import com.yanny.archflow.lang.java.link.Fixtures;
 import com.yanny.archflow.model.Location;
 import com.yanny.archflow.model.Model;
 import com.yanny.archflow.model.Node;

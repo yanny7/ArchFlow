@@ -1,6 +1,9 @@
 package com.yanny.archflow.model;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -18,5 +21,22 @@ public record Model(List<Node> nodes, List<Edge> edges, Map<String, List<Step>> 
 
     public List<Step> flow(String method) {
         return flows.getOrDefault(method, List.of());
+    }
+
+    public static Model merge(List<Model> models) {
+        if (models.size() == 1) {
+            return models.getFirst();
+        }
+        Map<String, Node> nodes = new LinkedHashMap<>();
+        List<Edge> edges = new ArrayList<>();
+        Map<String, List<Step>> flows = new HashMap<>();
+        List<Site> sites = new ArrayList<>();
+        for (Model model : models) {
+            model.nodes().forEach(node -> nodes.putIfAbsent(node.id(), node));
+            edges.addAll(model.edges());
+            flows.putAll(model.flows());
+            sites.addAll(model.sites());
+        }
+        return new Model(List.copyOf(nodes.values()), edges, flows, sites);
     }
 }

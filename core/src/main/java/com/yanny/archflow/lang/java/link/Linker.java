@@ -1,13 +1,14 @@
-package com.yanny.archflow.link;
+package com.yanny.archflow.lang.java.link;
 
-import com.yanny.archflow.facts.FileFacts;
-import com.yanny.archflow.facts.FlowFact;
-import com.yanny.archflow.facts.Import;
-import com.yanny.archflow.facts.Implementation;
-import com.yanny.archflow.facts.MethodFacts;
-import com.yanny.archflow.facts.Param;
-import com.yanny.archflow.facts.TypeRef;
-import com.yanny.archflow.link.TypeIndex.TypeInfo;
+import com.yanny.archflow.lang.ModelBuilder;
+import com.yanny.archflow.lang.java.facts.FileFacts;
+import com.yanny.archflow.lang.java.facts.FlowFact;
+import com.yanny.archflow.lang.java.facts.Import;
+import com.yanny.archflow.lang.java.facts.Implementation;
+import com.yanny.archflow.lang.java.facts.MethodFacts;
+import com.yanny.archflow.lang.java.facts.Param;
+import com.yanny.archflow.lang.java.facts.TypeRef;
+import com.yanny.archflow.lang.java.link.TypeIndex.TypeInfo;
 import com.yanny.archflow.model.Edge;
 import com.yanny.archflow.model.Location;
 import com.yanny.archflow.model.EdgeKind;
@@ -18,10 +19,7 @@ import com.yanny.archflow.model.Site;
 import com.yanny.archflow.model.SiteKind;
 import com.yanny.archflow.model.Step;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -29,10 +27,7 @@ import java.util.stream.Collectors;
 public final class Linker {
     private final TypeIndex index;
     private final CallResolver resolver;
-    private final Map<String, Node> nodes = new LinkedHashMap<>();
-    private final Map<String, List<Step>> flows = new LinkedHashMap<>();
-    private final List<Edge> edges = new ArrayList<>();
-    private final List<Site> sites = new ArrayList<>();
+    private final ModelBuilder model = new ModelBuilder();
 
     private Linker(TypeIndex index) {
         this.index = index;
@@ -43,9 +38,9 @@ public final class Linker {
         Linker linker = new Linker(new TypeIndex(files));
         linker.packages(files);
         linker.index.types().forEach(linker::type);
-        Set<Edge> dependencies = Set.copyOf(linker.edges);
+        Set<Edge> dependencies = linker.model.edges();
         linker.index.types().forEach(type -> linker.imports(type, dependencies));
-        return new Model(List.copyOf(linker.nodes.values()), linker.edges, linker.flows, linker.sites);
+        return linker.model.build();
     }
 
     private void packages(List<FileFacts> files) {
@@ -54,7 +49,7 @@ public final class Linker {
                 .filter(name -> !name.isEmpty())
                 .collect(Collectors.toCollection(TreeSet::new));
         for (String name : names) {
-            add(new Node(name, NodeKind.PACKAGE, name, enclosingPackage(name, names), null));
+            model.node(new Node(name, NodeKind.PACKAGE, name, enclosingPackage(name, names), null));
         }
     }
 
@@ -70,7 +65,7 @@ public final class Linker {
 
     private void type(TypeInfo type) {
         String parent = type.enclosing() != null ? type.enclosing().id() : packageOf(type);
-        add(new Node(type.id(), NodeKind.TYPE, type.facts().name(), parent, type.facts().location()));
+        model.node(new Node(type.id(), NodeKind.TYPE, type.facts().name(), parent, type.facts().location()));
         type.facts().supertypes().forEach(ref -> depend(type, ref, SiteKind.SUPERTYPE, ref.name()));
         type.facts().fields().forEach(field -> depend(type, field.type(), SiteKind.FIELD, field.name()));
         for (MethodFacts method : type.facts().methods()) {
@@ -84,15 +79,15 @@ public final class Linker {
                 case MethodFacts.INSTANCE_INIT -> "initializer";
                 default -> method.name();
             };
-            if (!add(new Node(id, NodeKind.METHOD, name, type.id(), method.location()))) {
+            if (!model.node(new Node(id, NodeKind.METHOD, name, type.id(), method.location()))) {
                 continue;
             }
             if (!method.body().isEmpty()) {
-                flows.put(id, steps(method.body(), type, id));
+                model.flow(id, steps(method.body(), type, id));
             }
             if (method.overridable()) {
                 index.overridden(type, method)
-                        .forEach(hit -> edges.add(new Edge(EdgeKind.OVERRIDE, id, methodId(hit.owner().id(), hit.method()))));
+                        .forEach(hit -> model.edge(new Edge(EdgeKind.OVERRIDE, id, methodId(hit.owner().id(), hit.method()))));
             }
             implementations(type, method, id);
         }
@@ -108,18 +103,18 @@ public final class Linker {
             if (!implementation.isLambda()) {
                 String target = resolver.target(implementation.reference(), type).id();
                 if (target != null && target.contains("#")) {
-                    edges.add(new Edge(EdgeKind.OVERRIDE, target, implemented));
+                    model.edge(new Edge(EdgeKind.OVERRIDE, target, implemented));
                 }
                 continue;
             }
             String lambda = id + "$lambda" + ++lambdas;
             String name = "lambda " + TypeIndex.lastSegment(implemented.substring(0, implemented.indexOf('#')));
             Location location = new Location(method.location().file(), implementation.line(), implementation.endLine());
-            add(new Node(lambda, NodeKind.METHOD, name, id, location));
+            model.node(new Node(lambda, NodeKind.METHOD, name, id, location));
             if (!implementation.body().isEmpty()) {
-                flows.put(lambda, steps(implementation.body(), type, lambda));
+                model.flow(lambda, steps(implementation.body(), type, lambda));
             }
-            edges.add(new Edge(EdgeKind.OVERRIDE, lambda, implemented));
+            model.edge(new Edge(EdgeKind.OVERRIDE, lambda, implemented));
         }
     }
 
@@ -153,8 +148,8 @@ public final class Linker {
     private void depend(TypeInfo from, String to, SiteKind kind, int line, String text) {
         if (!to.equals(from.id())) {
             Edge edge = new Edge(EdgeKind.DEPENDENCY, from.id(), to);
-            edges.add(edge);
-            sites.add(new Site(edge, kind, from.file().file(), line, text));
+            model.edge(edge);
+            model.site(new Site(edge, kind, from.file().file(), line, text));
         }
     }
 
@@ -164,7 +159,7 @@ public final class Linker {
             Edge edge = new Edge(EdgeKind.DEPENDENCY, type.id(), imported);
             boolean typeImport = !imp.asterisk() || imp.isStatic();
             if (typeImport && dependencies.contains(edge)) {
-                sites.add(new Site(edge, SiteKind.IMPORT, type.file().file(), imp.line(), imp.name()));
+                model.site(new Site(edge, SiteKind.IMPORT, type.file().file(), imp.line(), imp.name()));
             }
         }
     }
@@ -179,7 +174,7 @@ public final class Linker {
                 CallResolver.Target resolved = resolver.target(call, type);
                 String target = resolved.id();
                 if (target != null) {
-                    edges.add(new Edge(EdgeKind.CALL, method, target));
+                    model.edge(new Edge(EdgeKind.CALL, method, target));
                     String owner = target.contains("#") ? target.substring(0, target.indexOf('#')) : target;
                     depend(type, owner, SiteKind.CALL, call.line(), call.text());
                 }
@@ -199,9 +194,5 @@ public final class Linker {
                 .map(Param::type)
                 .map(TypeRef::erasedSimpleName)
                 .collect(Collectors.joining(",", "(", ")"));
-    }
-
-    private boolean add(Node node) {
-        return nodes.putIfAbsent(node.id(), node) == null;
     }
 }

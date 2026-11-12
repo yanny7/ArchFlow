@@ -53,10 +53,15 @@ changed between two commits. It is a core library, a command line, a web viewer 
   HTML, CSS, JS and the vendored libraries, assembled by `ViewerPage`), `plugin` (IntelliJ Platform). Everything
   except `plugin` runs without IntelliJ.
 - **Layers in `core`** (`com.yanny.archflow`):
-  - `model` knows no Java source and no git: nodes, edges, flows, sites, `FlowText`, `FlowChart`, `ModelDump`.
-  - `facts` and `extract`: the extractor (JavaParser) turns one file into syntax facts. Facts hold names as written,
-    never resolved targets, because a target depends on other files.
-  - `link`: the linker turns the facts of a source set into a model (`TypeIndex`, `CallResolver`, `Linker`).
+  - `model` knows no source language and no git: nodes, edges, flows, sites, `FlowText`, `FlowChart`, `ModelDump`.
+  - `lang`: a `Language` is an extractor and a linker for its file extensions; `Languages` lists them and
+    `ModelBuilder` collects what a linker makes. Each language has its own facts and name resolution; the model is
+    the only thing they share. `ModelSource` links each language's files alone and merges the models
+    (`Model.merge`); a call between languages stays external.
+  - `lang.java.extract` and `lang.java.facts`: the extractor (JavaParser) turns one file into syntax facts. Facts
+    hold names as written, never resolved targets, because a target depends on other files.
+  - `lang.java.link`: the linker turns the facts of a source set into a model (`TypeIndex`, `CallResolver`,
+    `Linker`).
   - `view` and `diff` work on models only. `json` serialises a model. `git` reads sources through JGit. `history`
     caches facts and models and builds the architecture log. `present` turns models into the viewer's JSON
     (`ViewerData`).

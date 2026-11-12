@@ -12,6 +12,7 @@ import org.eclipse.jgit.treewalk.FileTreeIterator;
 import org.eclipse.jgit.treewalk.TreeWalk;
 import org.eclipse.jgit.treewalk.WorkingTreeIterator;
 import org.eclipse.jgit.treewalk.filter.AndTreeFilter;
+import org.eclipse.jgit.treewalk.filter.OrTreeFilter;
 import org.eclipse.jgit.treewalk.filter.PathFilterGroup;
 import org.eclipse.jgit.treewalk.filter.PathSuffixFilter;
 import org.eclipse.jgit.treewalk.filter.TreeFilter;
@@ -111,12 +112,12 @@ public final class GitRepo implements AutoCloseable {
         }
     }
 
-    public List<SourceFile> commitSources(String commit, List<String> paths) throws IOException {
+    public List<SourceFile> commitSources(String commit, List<String> paths, List<String> extensions) throws IOException {
         List<SourceFile> files = new ArrayList<>();
         try (RevWalk walk = new RevWalk(repository); TreeWalk tree = new TreeWalk(repository)) {
             tree.addTree(walk.parseCommit(ObjectId.fromString(commit)).getTree());
             tree.setRecursive(true);
-            tree.setFilter(filter(paths));
+            tree.setFilter(filter(paths, extensions));
             while (tree.next()) {
                 ObjectId blob = tree.getObjectId(0);
                 files.add(new SourceFile(tree.getPathString(), blob.name(), () -> read(blob)));
@@ -125,13 +126,13 @@ public final class GitRepo implements AutoCloseable {
         return files;
     }
 
-    public List<SourceFile> workingCopySources(List<String> paths) throws IOException {
+    public List<SourceFile> workingCopySources(List<String> paths, List<String> extensions) throws IOException {
         Path root = repository.getWorkTree().toPath();
         List<SourceFile> files = new ArrayList<>();
         try (TreeWalk tree = new TreeWalk(repository)) {
             tree.addTree(new FileTreeIterator(repository));
             tree.setRecursive(true);
-            tree.setFilter(filter(paths));
+            tree.setFilter(filter(paths, extensions));
             while (tree.next()) {
                 WorkingTreeIterator entry = tree.getTree(0, WorkingTreeIterator.class);
                 if (!entry.isEntryIgnored()) {
@@ -143,9 +144,10 @@ public final class GitRepo implements AutoCloseable {
         return files;
     }
 
-    private static TreeFilter filter(List<String> paths) {
-        TreeFilter java = PathSuffixFilter.create(".java");
-        return paths.isEmpty() ? java : AndTreeFilter.create(PathFilterGroup.createFromStrings(paths), java);
+    private static TreeFilter filter(List<String> paths, List<String> extensions) {
+        List<TreeFilter> suffixes = extensions.stream().<TreeFilter>map(PathSuffixFilter::create).toList();
+        TreeFilter sources = suffixes.size() == 1 ? suffixes.getFirst() : OrTreeFilter.create(suffixes);
+        return paths.isEmpty() ? sources : AndTreeFilter.create(PathFilterGroup.createFromStrings(paths), sources);
     }
 
     private String read(ObjectId blob) {

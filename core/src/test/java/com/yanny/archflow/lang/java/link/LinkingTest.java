@@ -1,4 +1,4 @@
-package com.yanny.archflow.link;
+package com.yanny.archflow.lang.java.link;
 
 import org.junit.jupiter.api.Test;
 

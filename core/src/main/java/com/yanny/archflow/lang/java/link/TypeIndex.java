@@ -1,11 +1,11 @@
-package com.yanny.archflow.link;
+package com.yanny.archflow.lang.java.link;
 
-import com.yanny.archflow.facts.FieldFacts;
-import com.yanny.archflow.facts.FileFacts;
-import com.yanny.archflow.facts.Import;
-import com.yanny.archflow.facts.MethodFacts;
-import com.yanny.archflow.facts.TypeFacts;
-import com.yanny.archflow.facts.TypeRef;
+import com.yanny.archflow.lang.java.facts.FieldFacts;
+import com.yanny.archflow.lang.java.facts.FileFacts;
+import com.yanny.archflow.lang.java.facts.Import;
+import com.yanny.archflow.lang.java.facts.MethodFacts;
+import com.yanny.archflow.lang.java.facts.TypeFacts;
+import com.yanny.archflow.lang.java.facts.TypeRef;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;

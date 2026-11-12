@@ -1,14 +1,14 @@
-package com.yanny.archflow.link;
+package com.yanny.archflow.lang.java.link;
 
-import com.yanny.archflow.facts.FlowFact;
-import com.yanny.archflow.facts.Import;
-import com.yanny.archflow.facts.MethodFacts;
-import com.yanny.archflow.facts.Param;
-import com.yanny.archflow.facts.Receiver;
-import com.yanny.archflow.facts.TypeRef;
-import com.yanny.archflow.link.TypeIndex.FieldHit;
-import com.yanny.archflow.link.TypeIndex.MethodHit;
-import com.yanny.archflow.link.TypeIndex.TypeInfo;
+import com.yanny.archflow.lang.java.facts.FlowFact;
+import com.yanny.archflow.lang.java.facts.Import;
+import com.yanny.archflow.lang.java.facts.MethodFacts;
+import com.yanny.archflow.lang.java.facts.Param;
+import com.yanny.archflow.lang.java.facts.Receiver;
+import com.yanny.archflow.lang.java.facts.TypeRef;
+import com.yanny.archflow.lang.java.link.TypeIndex.FieldHit;
+import com.yanny.archflow.lang.java.link.TypeIndex.MethodHit;
+import com.yanny.archflow.lang.java.link.TypeIndex.TypeInfo;
 
 import java.util.List;
 

@@ -1,6 +1,6 @@
-package com.yanny.archflow.link;
+package com.yanny.archflow.lang.java.link;
 
-import com.yanny.archflow.facts.FileFacts;
+import com.yanny.archflow.lang.java.facts.FileFacts;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

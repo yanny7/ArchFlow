@@ -1,7 +1,7 @@
-package com.yanny.archflow.link;
+package com.yanny.archflow.lang.java.link;
 
-import com.yanny.archflow.extract.JavaExtractor;
-import com.yanny.archflow.facts.FileFacts;
+import com.yanny.archflow.lang.java.extract.JavaExtractor;
+import com.yanny.archflow.lang.java.facts.FileFacts;
 import com.yanny.archflow.model.Model;
 import com.yanny.archflow.model.ModelDump;
 

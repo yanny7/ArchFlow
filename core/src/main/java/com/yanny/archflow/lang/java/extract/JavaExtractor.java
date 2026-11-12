@@ -1,4 +1,4 @@
-package com.yanny.archflow.extract;
+package com.yanny.archflow.lang.java.extract;
 
 import com.github.javaparser.JavaParser;
 import com.github.javaparser.ParseResult;
@@ -24,14 +24,14 @@ import com.github.javaparser.ast.type.IntersectionType;
 import com.github.javaparser.ast.type.Type;
 import com.github.javaparser.ast.type.UnionType;
 import com.github.javaparser.ast.type.WildcardType;
-import com.yanny.archflow.facts.FieldFacts;
-import com.yanny.archflow.facts.FlowFact;
-import com.yanny.archflow.facts.FileFacts;
-import com.yanny.archflow.facts.Import;
-import com.yanny.archflow.facts.MethodFacts;
-import com.yanny.archflow.facts.Param;
-import com.yanny.archflow.facts.TypeFacts;
-import com.yanny.archflow.facts.TypeRef;
+import com.yanny.archflow.lang.java.facts.FieldFacts;
+import com.yanny.archflow.lang.java.facts.FlowFact;
+import com.yanny.archflow.lang.java.facts.FileFacts;
+import com.yanny.archflow.lang.java.facts.Import;
+import com.yanny.archflow.lang.java.facts.MethodFacts;
+import com.yanny.archflow.lang.java.facts.Param;
+import com.yanny.archflow.lang.java.facts.TypeFacts;
+import com.yanny.archflow.lang.java.facts.TypeRef;
 import com.yanny.archflow.model.Location;
 
 import java.util.ArrayList;

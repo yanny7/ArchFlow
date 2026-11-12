@@ -1,11 +1,10 @@
 package com.yanny.archflow.history;
 
-import com.yanny.archflow.extract.JavaExtractor;
-import com.yanny.archflow.facts.FileFacts;
 import com.yanny.archflow.git.GitRepo;
 import com.yanny.archflow.git.SourceFile;
 import com.yanny.archflow.json.ModelJson;
-import com.yanny.archflow.link.Linker;
+import com.yanny.archflow.lang.Language;
+import com.yanny.archflow.lang.Languages;
 import com.yanny.archflow.model.Model;
 
 import java.io.IOException;
@@ -27,8 +26,7 @@ public final class ModelSource {
     private final GitRepo git;
     private final List<String> paths;
     private final Path cacheDir;
-    private final JavaExtractor extractor = new JavaExtractor();
-    private final Map<String, FileFacts> facts = new HashMap<>();
+    private final List<Extraction<?>> languages = Languages.all().stream().<Extraction<?>>map(Extraction::new).toList();
     private final Map<String, Model> models = new HashMap<>();
 
     public ModelSource(GitRepo git, List<String> paths, Path cacheDir) {
@@ -46,7 +44,7 @@ public final class ModelSource {
         if (cached != null && Files.exists(cached)) {
             model = ModelJson.read(Files.readString(cached));
         } else {
-            model = link(git.commitSources(commit, paths));
+            model = link(git.commitSources(commit, paths, Languages.EXTENSIONS));
             if (cached != null) {
                 write(cached, ModelJson.write(model));
             }
@@ -56,15 +54,11 @@ public final class ModelSource {
     }
 
     public Model workingCopy() throws IOException {
-        return link(git.workingCopySources(paths));
+        return link(git.workingCopySources(paths, Languages.EXTENSIONS));
     }
 
     private Model link(List<SourceFile> files) {
-        return Linker.link(files.stream().map(this::facts).toList());
-    }
-
-    private FileFacts facts(SourceFile file) {
-        return facts.computeIfAbsent(file.path() + "@" + file.blobId(), key -> extractor.extract(file.path(), file.content().get()));
+        return Model.merge(languages.stream().map(language -> language.link(files)).toList());
     }
 
     private String cacheKey() {
@@ -82,5 +76,22 @@ public final class ModelSource {
         Path temp = Files.createTempFile(file.getParent(), file.getFileName().toString(), ".tmp");
         Files.writeString(temp, content);
         Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    private static final class Extraction<F> {
+        private final Language<F> language;
+        private final Map<String, F> facts = new HashMap<>();
+
+        Extraction(Language<F> language) {
+            this.language = language;
+        }
+
+        Model link(List<SourceFile> files) {
+            return language.link(files.stream()
+                    .filter(file -> language.accepts(file.path()))
+                    .map(file -> facts.computeIfAbsent(file.path() + "@" + file.blobId(),
+                            key -> language.extract(file.path(), file.content().get())))
+                    .toList());
+        }
     }
 }

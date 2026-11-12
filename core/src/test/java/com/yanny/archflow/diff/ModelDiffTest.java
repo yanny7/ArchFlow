@@ -1,6 +1,6 @@
 package com.yanny.archflow.diff;
 
-import com.yanny.archflow.link.Fixtures;
+import com.yanny.archflow.lang.java.link.Fixtures;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

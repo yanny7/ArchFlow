@@ -1,4 +1,4 @@
-package com.yanny.archflow.facts;
+package com.yanny.archflow.lang.java.facts;
 
 import java.util.List;
 

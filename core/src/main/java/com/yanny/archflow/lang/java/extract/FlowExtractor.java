@@ -1,4 +1,4 @@
-package com.yanny.archflow.extract;
+package com.yanny.archflow.lang.java.extract;
 
 import com.github.javaparser.ast.Node;
 import com.github.javaparser.ast.NodeList;
@@ -8,11 +8,11 @@ import com.github.javaparser.ast.expr.*;
 import com.github.javaparser.ast.stmt.*;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
 import com.github.javaparser.ast.type.Type;
-import com.yanny.archflow.facts.FlowFact;
-import com.yanny.archflow.facts.Implementation;
-import com.yanny.archflow.facts.MethodFacts;
-import com.yanny.archflow.facts.Receiver;
-import com.yanny.archflow.facts.TypeRef;
+import com.yanny.archflow.lang.java.facts.FlowFact;
+import com.yanny.archflow.lang.java.facts.Implementation;
+import com.yanny.archflow.lang.java.facts.MethodFacts;
+import com.yanny.archflow.lang.java.facts.Receiver;
+import com.yanny.archflow.lang.java.facts.TypeRef;
 
 import java.util.ArrayList;
 import java.util.HashMap;

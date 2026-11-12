@@ -28,6 +28,7 @@ import com.intellij.ui.jcef.JBCefBrowserBase;
 import com.intellij.ui.jcef.JBCefJSQuery;
 import com.intellij.util.Alarm;
 import com.intellij.util.ui.WrapLayout;
+import com.yanny.archflow.lang.Languages;
 import com.yanny.archflow.viewer.ViewerPage;
 import org.cef.browser.CefBrowser;
 import org.cef.browser.CefFrame;
@@ -136,7 +137,7 @@ final class ArchflowPanel extends JPanel implements Disposable {
             public void after(List<? extends VFileEvent> events) {
                 String base = project.getBasePath();
                 boolean sources = events.stream()
-                        .anyMatch(event -> event.getPath().endsWith(".java") && base != null && event.getPath().startsWith(base));
+                        .anyMatch(event -> Languages.EXTENSIONS.stream().anyMatch(event.getPath()::endsWith) && base != null && event.getPath().startsWith(base));
                 if (to.getSelectedItem() == WORKING_COPY && sources) {
                     refresh.cancelAllRequests();
                     refresh.addRequest(ArchflowPanel.this::rebuild, REFRESH_DELAY_MS);

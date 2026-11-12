@@ -1,6 +1,6 @@
 package com.yanny.archflow.present;
 
-import com.yanny.archflow.link.Fixtures;
+import com.yanny.archflow.lang.java.link.Fixtures;
 import com.yanny.archflow.view.View;
 import org.junit.jupiter.api.Test;
 
