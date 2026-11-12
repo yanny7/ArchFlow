@@ -63,7 +63,7 @@
             closeMenu();
         }
     });
-    document.getElementById('source').addEventListener('click', openSource);
+    document.getElementById('source').addEventListener('click', () => openSource());
     cy.on('dbltap', 'node', event => {
         const id = event.target.id();
         if (state.children.has(id)) {
@@ -444,34 +444,52 @@
         if (state.partner) {
             const seen = new Set();
             return pickedEdges()
-                .flatMap(edge => (edge.sites || []).map(site => ({...site, commit: commitOfEdge(edge)})))
+                .flatMap(edge => (edge.sites || []).map(site => ({...site, commit: commitOfEdge(edge), change: edge.change})))
                 .filter(place => !seen.has(place.file + ':' + place.line) && seen.add(place.file + ':' + place.line));
         }
         const node = state.byId.get(state.selected);
-        return node && node.file ? [{file: node.file, line: node.line, kind: node.kind, text: '', commit: commitOf(node.id)}] : [];
+        return node && node.file ? [nodePlace(node, node.line, {kind: node.kind, text: ''})] : [];
+    }
+
+    function nodePlace(node, line, extra) {
+        return {...extra, file: node.file, line, commit: commitOf(node.id), change: changeOf(node)};
     }
 
     function canOpen() {
         return typeof window.archflowOpen === 'function';
     }
 
-    function openSource() {
+    function showsDiff(place) {
+        return Boolean(place.change) && typeof window.archflowDiff === 'function' && Boolean(state.data.beforeCommit);
+    }
+
+    function openSource(plain = false) {
         const found = places();
         if (canOpen() && found.length === 1) {
-            open(found[0]);
+            open(found[0], plain);
         }
     }
 
-    function open(place) {
-        window.archflowOpen(place.file, place.line, place.commit);
+    function open(place, plain = false) {
+        if (!plain && showsDiff(place)) {
+            window.archflowDiff(place.file, place.line, state.data.beforeCommit, state.data.commit || null, place.change === 'removed');
+        } else {
+            window.archflowOpen(place.file, place.line, place.commit);
+        }
     }
 
     function renderSource() {
         const button = document.getElementById('source');
-        const count = places().length;
+        const found = places();
         button.hidden = !canOpen();
-        button.disabled = count !== 1;
-        button.title = count > 1 ? 'Several places, pick one in the details or by right click' : 'Open in the editor (Ctrl+click or F4)';
+        button.disabled = found.length !== 1;
+        if (found.length > 1) {
+            button.title = 'Several places, pick one in the details or by right click';
+        } else if (found.length === 1 && showsDiff(found[0])) {
+            button.title = 'Show the changes in the editor (Ctrl+click or F4)';
+        } else {
+            button.title = 'Open in the editor (Ctrl+click or F4)';
+        }
     }
 
     function openMenu(element, position) {
@@ -479,7 +497,11 @@
         const items = [];
         if (element.isNode()) {
             const node = state.byId.get(element.id());
-            items.push(menuItem('Open source', openSource, canOpen() && Boolean(node.file)));
+            const place = node.file ? places()[0] : null;
+            if (place && showsDiff(place)) {
+                items.push(menuItem('Show changes', () => openSource(), canOpen()));
+            }
+            items.push(menuItem('Open source', () => openSource(true), canOpen() && Boolean(node.file)));
             if (node.chart) {
                 items.push(menuItem('Flowchart', () => openChart(node.id), true));
             }
@@ -905,7 +927,7 @@
         }
         if (node.file) {
             const place = document.createElement('div');
-            place.append(sourceLink(node.file, node.line, node.file + ':' + node.line, commitOf(node.id)));
+            place.append(sourceLink(node.file + ':' + node.line, nodePlace(node, node.line, {})));
             meta.append(place);
         }
         const flow = document.getElementById('details-flow');
@@ -927,7 +949,7 @@
                 const item = document.createElement('li');
                 const number = document.createElement('span');
                 number.className = 'line';
-                number.append(sourceLink(site.file, site.line, String(site.line), commitOfEdge(edge)));
+                number.append(sourceLink(String(site.line), {file: site.file, line: site.line, commit: commitOfEdge(edge), change: edge.change}));
                 item.append(number, '  ' + siteLabel(site));
                 items.push(item);
             }
@@ -940,7 +962,7 @@
         const number = document.createElement('span');
         number.className = 'line';
         if (line.line > 0) {
-            number.append(sourceLink(node.file, line.line, String(line.line), commitOf(node.id)));
+            number.append(sourceLink(String(line.line), nodePlace(node, line.line, {})));
         }
         item.append(number, '  '.repeat(line.depth));
         const target = line.text.startsWith('call ') ? line.text.substring(5) : null;
@@ -955,13 +977,13 @@
         return item;
     }
 
-    function sourceLink(file, line, text, commit) {
-        if (!canOpen() || !file) {
+    function sourceLink(text, place) {
+        if (!canOpen() || !place.file) {
             return document.createTextNode(text);
         }
         const link = document.createElement('a');
         link.textContent = text;
-        link.addEventListener('click', () => open({file, line, commit}));
+        link.addEventListener('click', () => open(place));
         return link;
     }
 

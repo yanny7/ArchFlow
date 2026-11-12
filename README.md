@@ -17,7 +17,8 @@ and an IntelliJ plugin.
 - **No change to the analysed code.** No annotation, dependency or build step; sources are read from git objects,
   so no commit is ever checked out.
 - **IntelliJ plugin.** A tool window with the graph, a commit picker, "Show in Archflow" from the editor and from the
-  VCS log, Follow caret, and Ctrl+click or F4 to open the source of a node or edge.
+  VCS log, Follow caret, and Ctrl+click or F4 to open the source of a node or edge, or the diff of its file when it
+  changed.
 
 ## Requirements
 

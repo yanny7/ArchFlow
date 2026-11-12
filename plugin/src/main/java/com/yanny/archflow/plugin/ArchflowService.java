@@ -59,6 +59,10 @@ public final class ArchflowService implements Disposable {
         return git().fileAt(commit, path);
     }
 
+    public String findFile(String commit, String path) throws IOException {
+        return git().findFile(commit, path);
+    }
+
     public synchronized String viewerData(Selection selection) throws IOException {
         ModelSource models = source(selection.paths());
         String afterCommit = selection.to() == null ? null : git().resolve(selection.to());

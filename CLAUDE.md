@@ -95,7 +95,8 @@ changed between two commits. It is a core library, a command line, a web viewer 
 
 - The page receives everything as JSON and knows no Java. Hooks: `archflowLoad(data)`, `archflowTheme(theme)`,
   `archflowMessage(text)`, `archflowReveal(file, line, exact, following)`; the host may provide `archflowOpen(file,
-  line, commit)`. Data reaches the page through `ViewerPage.parse` (a `JSON.parse` of a string literal).
+  line, commit)` and `archflowDiff(file, line, before, after, removed)`. Data reaches the page through
+  `ViewerPage.parse` (a `JSON.parse` of a string literal).
 - An edge is drawn between the nearest visible ancestors of its two ends; edges merge between collapsed boxes.
 - Each fact has its own visual channel: node kind by fill and shape, edge kind by line pattern and arrow, change by
   color only (node border, edge line), selection by a full border on nodes and a halo on edges. A collapsed node shows
@@ -114,8 +115,9 @@ changed between two commits. It is a core library, a command line, a web viewer 
 - Nodes cannot be dragged; a drag anywhere pans. Expanding keeps the zoom and holds the toggled node in place.
   Selections form a trail with undo and redo (buttons top right, Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y).
 - Source: Ctrl+click, F4 or the Source button opens a node, or an edge with one place; a click on an edge lists its
-  places in the details; a right click offers places and node actions. A picked change of an edge selects both ends
-  and draws that edge even when its kind is switched off.
+  places in the details; a right click offers places and node actions. In a diff, a changed node or edge (and each of
+  its places in the details) opens the diff of its file instead; the right click on a changed node still offers its
+  source. A picked change of an edge selects both ends and draws that edge even when its kind is switched off.
 - A method opens as a flowchart over the graph (double click on a method without children, or the details button).
   Its boxes take the change colors by border, like nodes; a throw is an octagon.
 - Layout: ELK lays out only the visible part, in a web worker (on the page's thread when no worker starts); a newer
@@ -139,7 +141,9 @@ changed between two commits. It is a core library, a command line, a web viewer 
   the VCS log API needs both `bundledPlugin 'com.intellij.platform.vcs'` and `bundledModule
   'intellij.platform.vcs.shared'` (which holds `Hash`).
 - `archflowOpen` opens the working copy's file, or a read-only copy of the commit's version; a removed node or edge
-  opens from the From commit.
+  opens from the From commit. `archflowDiff` shows the IDE's diff of the file from the From commit to the To commit or
+  the editable working copy, with an empty side where the file does not exist, scrolled to the line on the From side
+  for a removed node or edge and on the To side otherwise.
 - With To on the working copy, a saved `.java` file under the project rebuilds the model after 1.5 s.
 - "Show in Archflow" (editor menu) and Follow caret call `archflowReveal`: the page selects an edge used on that line
   (a call, a field type or an import), else the innermost node holding the line, else the type of the file. A

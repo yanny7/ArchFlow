@@ -54,6 +54,7 @@ final class ArchflowPanel extends JPanel implements Disposable {
     private final Project project;
     private final JBCefBrowser browser = new JBCefBrowser();
     private final JBCefJSQuery openQuery;
+    private final JBCefJSQuery diffQuery;
     private final CommitPicker from;
     private final CommitPicker to;
     private final JBLabel fromLabel = new JBLabel("From");
@@ -75,6 +76,14 @@ final class ArchflowPanel extends JPanel implements Disposable {
         openQuery.addHandler(request -> {
             String[] parts = request.split("\n", -1);
             SourceNavigator.open(project, parts[0], Integer.parseInt(parts[1]), parts[2].isEmpty() ? null : parts[2]);
+            return null;
+        });
+        diffQuery = JBCefJSQuery.create((JBCefBrowserBase) browser);
+        Disposer.register(this, diffQuery);
+        diffQuery.addHandler(request -> {
+            String[] parts = request.split("\n", -1);
+            SourceNavigator.diff(project, parts[0], Integer.parseInt(parts[1]), parts[2], parts[3].isEmpty() ? null : parts[3],
+                    Boolean.parseBoolean(parts[4]));
             return null;
         });
         browser.getJBCefClient().addLoadHandler(new CefLoadHandlerAdapter() {
@@ -233,6 +242,8 @@ final class ArchflowPanel extends JPanel implements Disposable {
     private void pageLoaded() {
         execute("window.archflowOpen = function (file, line, commit) {"
                 + openQuery.inject("file + '\\n' + line + '\\n' + (commit || '')") + "};");
+        execute("window.archflowDiff = function (file, line, before, after, removed) {"
+                + diffQuery.inject("file + '\\n' + line + '\\n' + before + '\\n' + (after || '') + '\\n' + removed") + "};");
         applyTheme();
         loaded = true;
         pending.forEach(this::execute);

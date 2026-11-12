@@ -84,12 +84,17 @@ public final class GitRepo implements AutoCloseable {
     }
 
     public String fileAt(String commit, String path) throws IOException {
+        String text = findFile(commit, path);
+        if (text == null) {
+            throw new IOException(path + " is not in " + commit);
+        }
+        return text;
+    }
+
+    public String findFile(String commit, String path) throws IOException {
         try (RevWalk walk = new RevWalk(repository);
              TreeWalk tree = TreeWalk.forPath(repository, path, walk.parseCommit(ObjectId.fromString(commit)).getTree())) {
-            if (tree == null) {
-                throw new IOException(path + " is not in " + commit);
-            }
-            return read(tree.getObjectId(0));
+            return tree == null ? null : read(tree.getObjectId(0));
         }
     }
 
