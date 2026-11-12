@@ -5,6 +5,7 @@ import com.yanny.archflow.facts.FileFacts;
 import com.yanny.archflow.model.Model;
 import com.yanny.archflow.model.ModelDump;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URISyntaxException;
@@ -31,7 +32,7 @@ public final class Fixtures {
         try (Stream<Path> paths = Files.walk(root)) {
             return paths.filter(p -> p.toString().endsWith(".java"))
                     .sorted()
-                    .map(p -> extractor.extract(root.relativize(p).toString(), read(p)))
+                    .map(p -> extractor.extract(root.relativize(p).toString().replace(File.separatorChar, '/'), read(p)))
                     .toList();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
