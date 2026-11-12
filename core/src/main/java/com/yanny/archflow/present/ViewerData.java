@@ -54,7 +54,7 @@ public final class ViewerData {
         for (View view : View.values()) {
             Model projectedAfter = view.project(after, options);
             Model projectedBefore = before == null ? null : view.project(before, options);
-            graphs.add(graph(view, projectedBefore, projectedAfter));
+            graphs.add(graph(view, projectedBefore, projectedAfter, before, after));
         }
         return new Data(title, commit, beforeCommit, graphs);
     }
@@ -64,7 +64,11 @@ public final class ViewerData {
     }
 
     static Graph graph(View view, Model before, Model after) {
-        Diff diff = before == null ? new Diff(List.of(), List.of()) : ModelDiff.diff(before, after);
+        return graph(view, before, after, before, after);
+    }
+
+    private static Graph graph(View view, Model before, Model after, Model codeBefore, Model codeAfter) {
+        Diff diff = before == null ? new Diff(List.of(), List.of()) : ModelDiff.diff(before, after, codeBefore, codeAfter);
         Map<String, NodeChange> nodeChanges = new HashMap<>();
         diff.nodes().forEach(change -> nodeChanges.put(change.node().id(), change));
         Map<Edge, Change> edgeChanges = new HashMap<>();

@@ -21,6 +21,8 @@ public final class ArchitectureLog {
     private final View view;
     private final ViewOptions options;
     private final Map<String, Model> projected = new HashMap<>();
+    private String lastCommit;
+    private Model last;
 
     public ArchitectureLog(GitRepo git, ModelSource source, View view, ViewOptions options) {
         this.git = git;
@@ -33,12 +35,22 @@ public final class ArchitectureLog {
         List<LogEntry> entries = new ArrayList<>();
         for (String commit : git.range(from, to)) {
             String parent = git.parent(commit);
-            Diff diff = ModelDiff.diff(parent == null ? EMPTY : project(parent), project(commit));
+            Model before = parent == null ? EMPTY : full(parent);
+            Model after = full(commit);
+            Diff diff = ModelDiff.diff(parent == null ? EMPTY : project(parent), project(commit), before, after);
             if (!diff.isEmpty()) {
                 entries.add(new LogEntry(commit, git.message(commit), diff));
             }
         }
         return entries;
+    }
+
+    private Model full(String commit) throws IOException {
+        if (!commit.equals(lastCommit)) {
+            last = source.commit(commit);
+            lastCommit = commit;
+        }
+        return last;
     }
 
     private Model project(String commit) throws IOException {

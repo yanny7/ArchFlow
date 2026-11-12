@@ -72,9 +72,9 @@ public final class Main {
         if (revisions.isEmpty()) {
             throw new IllegalArgumentException("diff needs FROM");
         }
-        Model before = view(options, source.commit(git.resolve(revisions.getFirst())));
-        Model after = view(options, revisions.size() > 1 ? source.commit(git.resolve(revisions.get(1))) : source.workingCopy());
-        DiffText.lines(ModelDiff.diff(before, after), false).forEach(out::println);
+        Model before = source.commit(git.resolve(revisions.getFirst()));
+        Model after = revisions.size() > 1 ? source.commit(git.resolve(revisions.get(1))) : source.workingCopy();
+        DiffText.lines(ModelDiff.diff(view(options, before), view(options, after), before, after), false).forEach(out::println);
     }
 
     private static void log(Options options, GitRepo git, ModelSource source, List<String> revisions, PrintStream out)

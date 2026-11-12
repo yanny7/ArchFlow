@@ -8,17 +8,22 @@ import com.intellij.diff.util.DiffUserDataKeys;
 import com.intellij.diff.util.Side;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.diagnostic.Logger;
+import com.intellij.openapi.editor.Document;
+import com.intellij.openapi.fileEditor.FileDocumentManager;
 import com.intellij.openapi.fileEditor.OpenFileDescriptor;
 import com.intellij.openapi.fileTypes.FileType;
 import com.intellij.openapi.fileTypes.FileTypeManager;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Pair;
+import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
+import com.intellij.openapi.wm.StatusBar;
 import com.intellij.testFramework.LightVirtualFile;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Locale;
 
 final class SourceNavigator {
     private static final Logger LOG = Logger.getInstance(SourceNavigator.class);
@@ -59,6 +64,15 @@ final class SourceNavigator {
             String name = Path.of(file).getFileName().toString();
             String afterTitle = after == null ? "Working copy" : ArchflowService.shortId(after);
             ApplicationManager.getApplication().invokeLater(() -> {
+                String afterText = sides.workingFile() != null ? documentText(sides.workingFile()) : sides.after();
+                if (sides.before() != null && afterText != null
+                        && StringUtil.convertLineSeparators(sides.before()).equals(StringUtil.convertLineSeparators(afterText))) {
+                    VirtualFile target = sides.workingFile() != null ? sides.workingFile() : light(name, after, sides.after());
+                    new OpenFileDescriptor(project, target, Math.max(line - 1, 0), 0).navigate(true);
+                    StatusBar.Info.set(name + " is the same in " + ArchflowService.shortId(before) + " and "
+                            + afterTitle.toLowerCase(Locale.ROOT) + ", the change is in the code this place reaches", project);
+                    return;
+                }
                 DiffContentFactory factory = DiffContentFactory.getInstance();
                 FileType type = FileTypeManager.getInstance().getFileTypeByFileName(name);
                 DiffContent left = content(project, factory, type, sides.before());
@@ -82,9 +96,16 @@ final class SourceNavigator {
         return LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path);
     }
 
+    private static String documentText(VirtualFile file) {
+        Document document = FileDocumentManager.getInstance().getDocument(file);
+        return document == null ? null : document.getText();
+    }
+
     private static VirtualFile fileAt(Project project, String file, String commit) throws IOException {
-        String text = ArchflowService.of(project).fileAt(commit, file);
-        String name = Path.of(file).getFileName().toString();
+        return light(Path.of(file).getFileName().toString(), commit, ArchflowService.of(project).fileAt(commit, file));
+    }
+
+    private static VirtualFile light(String name, String commit, String text) {
         LightVirtualFile light = new LightVirtualFile(name + " @ " + ArchflowService.shortId(commit),
                 FileTypeManager.getInstance().getFileTypeByFileName(name), text);
         light.setWritable(false);

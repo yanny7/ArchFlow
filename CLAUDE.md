@@ -83,6 +83,8 @@ changed between two commits. It is a core library, a command line, a web viewer 
 - **Diff.** Nodes are matched by identity: the qualified name, and for a method also the signature. A renamed or moved
   node is removed and added; the one exception is a type that loses one method and gains one of the same name, which
   is one method whose parameters changed. Nodes are added, removed, changed or changed inside; edges added or removed.
+  A method is changed only when its own code changed: its parameters, or its flow in the full model. Calls that a view
+  carries on through hidden methods or to overriding methods change only edges, so a new override marks no caller.
   The list of changes leaves out the edges of an added or removed node; the diff itself keeps them for the viewer.
 - **Flowchart of a changed method** merges its flow before and after. Level by level, steps are paired by kind and
   text (a call by its target, a branch by its subject and its arms by condition, a loop by its header), preferring
@@ -143,7 +145,8 @@ changed between two commits. It is a core library, a command line, a web viewer 
 - `archflowOpen` opens the working copy's file, or a read-only copy of the commit's version; a removed node or edge
   opens from the From commit. `archflowDiff` shows the IDE's diff of the file from the From commit to the To commit or
   the editable working copy, with an empty side where the file does not exist, scrolled to the line on the From side
-  for a removed node or edge and on the To side otherwise.
+  for a removed node or edge and on the To side otherwise. A file that is the same on both sides opens as its source,
+  with a note in the status bar.
 - With To on the working copy, a saved `.java` file under the project rebuilds the model after 1.5 s.
 - "Show in Archflow" (editor menu) and Follow caret call `archflowReveal`: the page selects an edge used on that line
   (a call, a field type or an import), else the innermost node holding the line, else the type of the file. A

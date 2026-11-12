@@ -27,17 +27,22 @@ public final class ModelDiff {
         this.after = byId(after);
     }
 
-    public static Diff diff(Model original, Model after) {
+    public static Diff diff(Model before, Model after) {
+        return diff(before, after, before, after);
+    }
+
+    public static Diff diff(Model original, Model after, Model codeBefore, Model codeAfter) {
         Map<String, String> renamed = MethodPairing.pairs(original, after);
         Map<String, String> previous = new HashMap<>();
         renamed.forEach((oldId, newId) -> previous.put(newId, oldId));
         Model before = MethodPairing.rename(original, renamed);
+        Set<String> changedCode = changedFlows(codeBefore, codeAfter);
         ModelDiff diff = new ModelDiff(before, after);
         diff.after.values().forEach(node -> {
             Node old = diff.before.get(node.id());
             if (old == null) {
                 diff.changes.put(node.id(), new NodeChange(node, Change.ADDED));
-            } else if (previous.containsKey(node.id()) || !normalize(before.flow(node.id())).equals(normalize(after.flow(node.id())))) {
+            } else if (previous.containsKey(node.id()) || changedCode.contains(node.id())) {
                 diff.changes.put(node.id(), new NodeChange(node, Change.CHANGED, previous.get(node.id()), before.flow(node.id())));
             }
         });
@@ -68,6 +73,14 @@ public final class ModelDiff {
             }
             changes.put(node.id(), new NodeChange(node, Change.INSIDE));
         }
+    }
+
+    private static Set<String> changedFlows(Model original, Model after) {
+        Model before = MethodPairing.rename(original, MethodPairing.pairs(original, after));
+        return after.nodes().stream()
+                .map(Node::id)
+                .filter(id -> !normalize(before.flow(id)).equals(normalize(after.flow(id))))
+                .collect(Collectors.toSet());
     }
 
     private static Map<String, Node> byId(Model model) {
