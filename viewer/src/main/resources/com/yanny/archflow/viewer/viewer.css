@@ -68,7 +68,7 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html, body { height: 100%; margin: 0; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
 body {
   display: flex;
   background: var(--bg);
@@ -86,7 +86,7 @@ body {
 }
 #controls { position: sticky; top: -12px; margin: -12px -12px 0; padding: 12px 12px 2px; background: var(--panel);
   border-bottom: 1px solid var(--border); z-index: 1; }
-#stage { flex: 1; min-width: 0; position: relative; }
+#stage { flex: 1; min-width: 0; position: relative; overflow: hidden; }
 #graph { position: absolute; inset: 0; }
 #chart { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); z-index: 2; }
 #chart[hidden] { display: none; }
