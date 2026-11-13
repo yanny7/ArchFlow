@@ -84,8 +84,11 @@ IntelliJ plugin.
     tree-sitter-ada makes each `with` and `use` clause its own compilation unit; they belong to the next unit.
   - `lang.ada.gpr`: a parser and evaluator of GNAT project files (`with`, `extends`, typed and untyped variables,
     `external`, `case`, `&`, `Project'Project_Dir`, `Source_Dirs` with `/**`, `Source_Files`,
-    `Excluded_Source_Files`; packages are skipped). `ModelSource` takes `Sources` (paths, project, scenario): with a
-    project, Ada sources come from its source directories and other languages only from the paths.
+    `Excluded_Source_Files`; packages are skipped). `AdaLanguage` offers it through the `Language` project hooks.
+  - Project files: a language may read a project file (`projectSuffix()`, `offersProject`, `project` returning a
+    `SourceSet`). `ModelSource` takes `Sources` (paths, project, scenario); with a project, the language of the project
+    file reads the sources the project names and the other languages only those under the paths. `history`, `cli` and
+    `plugin` know no language.
   - `view` and `diff` work on models only. `json` serialises a model. `git` reads sources through JGit. `history`
     caches facts and models and builds the architecture log. `present` turns models into the viewer's JSON
     (`ViewerData`).
@@ -193,11 +196,12 @@ IntelliJ plugin.
 ## Plugin
 
 - A tool window shows the viewer page in JCEF (the bundled plugin `com.intellij.modules.jcef`) with a toolbar: Single
-  commit, From (none or a commit), To (working copy or a commit), source path prefixes, Ada project (a `.gpr`) and its
+  commit, From (none or a commit), To (working copy or a commit), source path prefixes, Project (a `.gpr`) and its
   scenario (`NAME=VALUE …`), `minLines`, Show and Follow caret. Single commit hides From and compares To with its
   first parent, or the working copy with HEAD.
-- The Ada project is picked from a filtered popup of the repository's `.gpr` files that are not abstract, listed in
-  the background when the tool window opens; the Ada fields are hidden in a repository without one.
+- The project is picked from a filtered popup of the repository's project files that their language offers (GNAT
+  projects that are not abstract), listed in the background when the tool window opens; the project fields are hidden
+  in a repository without one.
 - A build runs as a cancellable background task that shows its phase and the files parsed of those not yet parsed
   (`Progress`); a newer build cancels the older one. The service keeps one `FactCache` for every `ModelSource`, so
   switching the project, scenario or paths parses only files it has not seen.
@@ -218,7 +222,7 @@ IntelliJ plugin.
   (a call, a field type or an import), else the innermost node holding the line, else the type of the file. A
   declaration line selects its method or type. Lines are exact for the working copy, or when the editor text equals
   the file in the To commit; otherwise only the type is selected. Following the caret leaves the trail as it is.
-- Settings (paths, Ada project, scenario, `minLines`, follow caret) are in `.idea/archflow.xml`; models and facts are
+- Settings (paths, project, scenario, `minLines`, follow caret) are in `.idea/archflow.xml`; models and facts are
   cached in `archflow/` of the IDE's system directory, which File → Invalidate Caches deletes
   (`ArchflowCachesInvalidator`). The platform's `slf4j` is used, so the plugin bundles none.
 

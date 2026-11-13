@@ -21,7 +21,7 @@ record Options(String command, List<String> revisions, Path repo, List<String> p
             options:
               --repo DIR           the git repository (default: the current directory)
               --path PREFIX        a path prefix of the sources to read, repeatable (default: every source file)
-              --project FILE       the GNAT project (.gpr) whose Ada sources are read; other languages only under --path
+              --project FILE       a project file (a GNAT .gpr) whose sources are read; other languages only under --path
               -XNAME=VALUE         a scenario variable of the project, repeatable
               --view NAME          outline, all-functions or dependencies (default: outline)
               --min-lines N        the smallest method the outline shows (default: 10)

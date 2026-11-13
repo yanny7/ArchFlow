@@ -15,7 +15,7 @@ final class ProjectPicker extends DropDownLink<String> {
 
     ProjectPicker(String selected, Consumer<String> chosen) {
         super(selected.isEmpty() ? NONE : selected, link -> ((ProjectPicker) link).popup(chosen));
-        setToolTipText("The GNAT project (.gpr) whose Ada sources are read; other languages are then read only under Paths");
+        setToolTipText("The project file (a GNAT .gpr) whose sources are read; other languages are then read only under Paths");
     }
 
     void projects(List<String> projects) {

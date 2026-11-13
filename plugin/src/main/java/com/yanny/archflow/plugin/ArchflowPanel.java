@@ -66,8 +66,8 @@ final class ArchflowPanel extends JPanel implements Disposable {
     private final JBLabel fromLabel = new JBLabel("From");
     private final JBCheckBox single = new JBCheckBox("Single commit");
     private final JBTextField paths = new JBTextField(30);
-    private final JBLabel adaLabel = new JBLabel("Ada project");
-    private final ProjectPicker adaProject;
+    private final JBLabel projectLabel = new JBLabel("Project");
+    private final ProjectPicker projectPicker;
     private final JBLabel scenarioLabel = new JBLabel("Scenario");
     private final JBTextField scenario = new JBTextField(16);
     private final JSpinner minLines = new JSpinner(new SpinnerNumberModel(10, 1, 1000, 1));
@@ -109,9 +109,9 @@ final class ArchflowPanel extends JPanel implements Disposable {
 
         ArchflowSettings.Data settings = ArchflowSettings.of(project).getState();
         paths.setText(String.join(", ", settings.paths));
-        adaProject = new ProjectPicker(settings.adaProject, item -> rebuild());
+        projectPicker = new ProjectPicker(settings.project, item -> rebuild());
         scenario.setText(settings.scenario);
-        scenario.setToolTipText("Scenario variables of the Ada project, like TARGET=x86_64-windows BUILD=debug");
+        scenario.setToolTipText("Scenario variables of the project, like TARGET=x86_64-windows BUILD=debug");
         minLines.setValue(settings.minLines);
         follow.setSelected(settings.followCaret);
         follow.addActionListener(event -> ArchflowSettings.of(project).getState().followCaret = follow.isSelected());
@@ -138,8 +138,8 @@ final class ArchflowPanel extends JPanel implements Disposable {
         toolbar.add(to);
         toolbar.add(new JBLabel("Paths"));
         toolbar.add(paths);
-        toolbar.add(adaLabel);
-        toolbar.add(adaProject);
+        toolbar.add(projectLabel);
+        toolbar.add(projectPicker);
         toolbar.add(scenarioLabel);
         toolbar.add(scenario);
         toolbar.add(new JBLabel("Min lines"));
@@ -148,18 +148,18 @@ final class ArchflowPanel extends JPanel implements Disposable {
         toolbar.add(follow);
         add(toolbar, BorderLayout.NORTH);
         add(browser.getComponent(), BorderLayout.CENTER);
-        showAda(!settings.adaProject.isEmpty());
+        showProject(!settings.project.isEmpty());
         ApplicationManager.getApplication().executeOnPooledThread(() -> {
             List<String> projects;
             try {
-                projects = ArchflowService.of(project).adaProjects();
+                projects = ArchflowService.of(project).projects();
             } catch (IOException | RuntimeException e) {
                 projects = List.of();
             }
             List<String> found = projects;
             ApplicationManager.getApplication().invokeLater(() -> {
-                adaProject.projects(found);
-                showAda(!found.isEmpty() || !adaProject.project().isEmpty());
+                projectPicker.projects(found);
+                showProject(!found.isEmpty() || !projectPicker.project().isEmpty());
             });
         });
 
@@ -169,7 +169,7 @@ final class ArchflowPanel extends JPanel implements Disposable {
             public void after(List<? extends VFileEvent> events) {
                 String base = project.getBasePath();
                 boolean sources = events.stream()
-                        .anyMatch(event -> (Languages.SUFFIXES.stream().anyMatch(event.getPath()::endsWith) || event.getPath().endsWith(".gpr")) && base != null && event.getPath().startsWith(base));
+                        .anyMatch(event -> Languages.WATCHED.stream().anyMatch(event.getPath()::endsWith) && base != null && event.getPath().startsWith(base));
                 if (to.getSelectedItem() == WORKING_COPY && sources) {
                     refresh.cancelAllRequests();
                     refresh.addRequest(ArchflowPanel.this::rebuild, REFRESH_DELAY_MS);
@@ -215,9 +215,9 @@ final class ArchflowPanel extends JPanel implements Disposable {
         });
     }
 
-    private void showAda(boolean visible) {
-        adaLabel.setVisible(visible);
-        adaProject.setVisible(visible);
+    private void showProject(boolean visible) {
+        projectLabel.setVisible(visible);
+        projectPicker.setVisible(visible);
         scenarioLabel.setVisible(visible);
         scenario.setVisible(visible);
     }
@@ -230,7 +230,7 @@ final class ArchflowPanel extends JPanel implements Disposable {
     private void rebuild() {
         ArchflowSettings.Data settings = ArchflowSettings.of(project).getState();
         settings.paths = Arrays.stream(paths.getText().split(",")).map(String::trim).filter(path -> !path.isEmpty()).toList();
-        settings.adaProject = adaProject.project();
+        settings.project = projectPicker.project();
         settings.scenario = scenario.getText().trim();
         settings.minLines = (Integer) minLines.getValue();
         Map<String, String> variables = new LinkedHashMap<>();
@@ -240,7 +240,7 @@ final class ArchflowPanel extends JPanel implements Disposable {
                 variables.put(assignment.substring(0, equals), assignment.substring(equals + 1));
             }
         }
-        Sources sources = new Sources(settings.paths, settings.adaProject.isEmpty() ? null : settings.adaProject, variables);
+        Sources sources = new Sources(settings.paths, settings.project.isEmpty() ? null : settings.project, variables);
         ArchflowService.Selection selection = new ArchflowService.Selection(from.getSelectedItem().revision(),
                 to.getSelectedItem().revision(), single.isSelected(), sources, settings.minLines);
         deliver(message("Building the model…"));

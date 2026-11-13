@@ -15,7 +15,7 @@ import java.util.List;
 public final class ArchflowSettings implements PersistentStateComponent<ArchflowSettings.Data> {
     public static final class Data {
         public List<String> paths = new ArrayList<>();
-        public String adaProject = "";
+        public String project = "";
         public String scenario = "";
         public int minLines = ViewOptions.DEFAULT.minLines();
         public boolean followCaret;

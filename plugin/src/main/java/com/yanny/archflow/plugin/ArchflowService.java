@@ -10,7 +10,8 @@ import com.yanny.archflow.history.FactCache;
 import com.yanny.archflow.history.ModelSource;
 import com.yanny.archflow.history.Progress;
 import com.yanny.archflow.history.Sources;
-import com.yanny.archflow.lang.ada.gpr.GprProject;
+import com.yanny.archflow.lang.Language;
+import com.yanny.archflow.lang.Languages;
 import com.yanny.archflow.model.Model;
 import com.yanny.archflow.present.ViewerData;
 import com.yanny.archflow.view.ViewOptions;
@@ -107,10 +108,11 @@ public final class ArchflowService implements Disposable {
         return source;
     }
 
-    public List<String> adaProjects() throws IOException {
+    public List<String> projects() throws IOException {
         List<String> projects = new ArrayList<>();
-        for (SourceFile file : git().workingCopySources(List.of(), List.of(".gpr"))) {
-            if (!GprProject.isAbstract(file.path(), file.content().get())) {
+        for (SourceFile file : git().workingCopySources(List.of(), Languages.PROJECT_SUFFIXES)) {
+            Language<?> language = Languages.ofProject(file.path());
+            if (language != null && language.offersProject(file.path(), file.content().get())) {
                 projects.add(file.path());
             }
         }

@@ -1,17 +1,24 @@
 package com.yanny.archflow.lang.ada;
 
 import com.yanny.archflow.lang.Language;
+import com.yanny.archflow.lang.SourceReader;
+import com.yanny.archflow.lang.SourceSet;
 import com.yanny.archflow.lang.ada.extract.AdaExtractor;
 import com.yanny.archflow.lang.ada.facts.AdaFacts;
+import com.yanny.archflow.lang.ada.gpr.GprException;
+import com.yanny.archflow.lang.ada.gpr.GprProject;
 import com.yanny.archflow.lang.ada.link.AdaLinker;
 import com.yanny.archflow.model.Model;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 public final class AdaLanguage implements Language<AdaFacts> {
-    public static final List<String> SUFFIXES = List.of(".ads", ".adb");
+    private static final List<String> SUFFIXES = List.of(".ads", ".adb");
     private static final Set<String> TEST_DIRECTORIES = Set.of("test", "tests", "testsuite");
 
     private final AdaExtractor extractor = new AdaExtractor();
@@ -19,6 +26,34 @@ public final class AdaLanguage implements Language<AdaFacts> {
     @Override
     public List<String> suffixes() {
         return SUFFIXES;
+    }
+
+    @Override
+    public String projectSuffix() {
+        return ".gpr";
+    }
+
+    @Override
+    public boolean offersProject(String path, String text) {
+        return !GprProject.isAbstract(path, text);
+    }
+
+    @Override
+    public SourceSet project(String path, Map<String, String> scenario, SourceReader reader) throws IOException {
+        try {
+            GprProject project = GprProject.load(path, file -> {
+                try {
+                    return reader.read(file);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }, scenario);
+            return new SourceSet(project.directories(), project::contains);
+        } catch (GprException e) {
+            throw new IOException(e.getMessage(), e);
+        } catch (UncheckedIOException e) {
+            throw e.getCause();
+        }
     }
 
     @Override

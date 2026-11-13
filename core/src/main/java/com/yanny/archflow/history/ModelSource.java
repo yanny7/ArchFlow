@@ -3,14 +3,13 @@ package com.yanny.archflow.history;
 import com.yanny.archflow.git.GitRepo;
 import com.yanny.archflow.git.SourceFile;
 import com.yanny.archflow.json.ModelJson;
+import com.yanny.archflow.lang.Language;
 import com.yanny.archflow.lang.Languages;
-import com.yanny.archflow.lang.ada.AdaLanguage;
-import com.yanny.archflow.lang.ada.gpr.GprException;
-import com.yanny.archflow.lang.ada.gpr.GprProject;
+import com.yanny.archflow.lang.SourceReader;
+import com.yanny.archflow.lang.SourceSet;
 import com.yanny.archflow.model.Model;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,10 +28,6 @@ public final class ModelSource {
 
     private interface Lister {
         List<SourceFile> list(List<String> paths, List<String> suffixes) throws IOException;
-    }
-
-    private interface Reader {
-        String read(String path) throws IOException;
     }
 
     private final GitRepo git;
@@ -89,27 +84,20 @@ public final class ModelSource {
         return facts.link(files(git::workingCopySources, git::workingFile), progress);
     }
 
-    private List<SourceFile> files(Lister lister, Reader reader) throws IOException {
+    private List<SourceFile> files(Lister lister, SourceReader reader) throws IOException {
         if (sources.project() == null) {
             return lister.list(sources.paths(), Languages.SUFFIXES);
         }
-        GprProject project;
-        try {
-            project = GprProject.load(sources.project(), path -> {
-                try {
-                    return reader.read(path);
-                } catch (IOException e) {
-                    throw new UncheckedIOException(e);
-                }
-            }, sources.scenario());
-        } catch (GprException e) {
-            throw new IOException(e.getMessage(), e);
+        Language<?> language = Languages.ofProject(sources.project());
+        if (language == null) {
+            throw new IOException(sources.project() + ": no language reads this project file");
         }
-        List<SourceFile> files = new ArrayList<>(lister.list(project.directories(), AdaLanguage.SUFFIXES).stream()
-                .filter(file -> project.contains(file.path()))
+        SourceSet project = language.project(sources.project(), sources.scenario(), reader::read);
+        List<SourceFile> files = new ArrayList<>(lister.list(project.prefixes(), language.suffixes()).stream()
+                .filter(file -> project.contains().test(file.path()))
                 .toList());
         if (!sources.paths().isEmpty()) {
-            List<String> others = Languages.SUFFIXES.stream().filter(suffix -> !AdaLanguage.SUFFIXES.contains(suffix)).toList();
+            List<String> others = Languages.SUFFIXES.stream().filter(suffix -> !language.suffixes().contains(suffix)).toList();
             files.addAll(lister.list(sources.paths(), others));
         }
         return files;
