@@ -1,5 +1,6 @@
 package com.yanny.archflow.present;
 
+import com.yanny.archflow.lang.Languages;
 import com.yanny.archflow.lang.java.link.Fixtures;
 import com.yanny.archflow.view.View;
 import org.junit.jupiter.api.Test;
@@ -9,10 +10,10 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-class ViewerDataTest {
+class ViewerSessionTest {
     @Test
     void graphOfDiffHoldsRemovedNodesAndEdgesWithTheirChangesAndPlaces() {
-        ViewerData.Graph graph = ViewerData.graph(View.ALL_FUNCTIONS, Fixtures.model("diff-before"), Fixtures.model("diff-after"));
+        ViewerSession.Projection projection = ViewerSession.projection(View.ALL_FUNCTIONS, Fixtures.model("diff-before"), Fixtures.model("diff-after"));
 
         assertEquals("""
                 package a in null [inside]
@@ -50,30 +51,31 @@ class ViewerDataTest {
                 change a.Walker#run(long,int): ~ method a.Walker#run(long,int) (was a.Walker#run(int,int))
                 change a.Walker#step(long): ~ method a.Walker#step(long) (was a.Walker#step(int))
                 change a.Walker#walk(int): ~ method a.Walker#walk(int)
-                change a.Walker to a.Context: + dependency a.Walker -> a.Context""", String.join("\n", lines(graph)));
+                change a.Walker to a.Context: + dependency a.Walker -> a.Context""", String.join("\n", lines(projection)));
     }
 
     @Test
     void fileIsATestWhenItsSourceSetNameHoldsTest() {
         assertEquals(List.of(true, true, true, false, false, false), List.of(
-                ViewerData.isTest("ali/common/src/test/java/a/A.java"),
-                ViewerData.isTest("ali/fabric/src/gametest/java/a/A.java"),
-                ViewerData.isTest("src/testFixtures/java/a/A.java"),
-                ViewerData.isTest("src/main/java/test/A.java"),
-                ViewerData.isTest("a/test/A.java"),
-                ViewerData.isTest("src/Test.java")));
+                Languages.isTest("ali/common/src/test/java/a/A.java"),
+                Languages.isTest("ali/fabric/src/gametest/java/a/A.java"),
+                Languages.isTest("src/testFixtures/java/a/A.java"),
+                Languages.isTest("src/main/java/test/A.java"),
+                Languages.isTest("a/test/A.java"),
+                Languages.isTest("src/Test.java")));
     }
 
-    private static List<String> lines(ViewerData.Graph graph) {
+    private static List<String> lines(ViewerSession.Projection projection) {
+        ViewerData.Graph graph = projection.graph();
         List<String> lines = new ArrayList<>();
         for (ViewerData.GraphNode node : graph.nodes()) {
             String change = node.change() == null ? "" : " [" + node.change() + "]";
             lines.add(node.kind() + " " + node.id() + " in " + node.parent() + change);
-            node.flow().forEach(line -> lines.add("  " + "  ".repeat(line.depth()) + line.text()));
+            projection.details(node.id()).flow().forEach(line -> lines.add("  " + "  ".repeat(line.depth()) + line.text()));
         }
         for (ViewerData.GraphEdge edge : graph.edges()) {
             lines.add(edge.kind() + " " + edge.from() + " -> " + edge.to() + (edge.change() == null ? "" : " [" + edge.change() + "]"));
-            edge.sites().forEach(site -> lines.add("  at " + site.file() + ":" + site.line() + " " + site.kind() + " " + site.text()));
+            projection.sites(edge).forEach(site -> lines.add("  at " + site.file() + ":" + site.line() + " " + site.kind() + " " + site.text()));
         }
         graph.changes().forEach(change -> lines.add("change " + change.target() + (change.to() == null ? "" : " to " + change.to())
                 + ": " + change.text()));

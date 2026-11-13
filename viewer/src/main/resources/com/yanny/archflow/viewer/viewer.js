@@ -15,7 +15,6 @@
     const METHOD_RADIUS = 12;
     const TAP_DISTANCE = 4;
     const MENU_PLACES = 10;
-    const DECLARING_SITES = new Set(['parameter', 'return', 'supertype', 'declaration']);
     const CHART_LABEL = 70;
     const CHART_ROW = 60;
     const CHART_ZOOM = {min: 0.7, max: 1.5};
@@ -27,7 +26,10 @@
     const elkWorker = startElkWorker();
     let layouts = 0;
 
-    const state = {data: null, graph: null, byId: new Map(), children: new Map(), expanded: new Set(), kinds: new Set(), selected: null, partner: null, change: false, focus: null, lens: 'all', shown: null, tests: false, hidden: new Set(), calm: new Set()};
+    const state = {data: null, graph: null, byId: new Map(), children: new Map(), expanded: new Set(), kinds: new Set(), selected: null, partner: null, change: false, focus: null, lens: 'all', shown: null, tests: false, hidden: new Set(), calm: new Set(),
+        loads: 0, loading: false, ticket: 0, reveals: 0, details: new Map(), sites: new Map()};
+    const queries = {next: 0, waiting: new Map()};
+    let source = null;
     const measure = document.createElement('canvas').getContext('2d');
     const cy = cytoscape({container: document.getElementById('graph'), style: styles(), autoungrabify: true, autounselectify: true});
     cheapStyleCache();
@@ -141,46 +143,115 @@
             state.lens = 'review';
         }
         state.data = data;
+        queries.waiting.clear();
+        source = data.graphs ? embeddedSource(data) : hostSource(data.session);
         document.getElementById('title').textContent = data.title;
         document.getElementById('legend-diff').hidden = !data.beforeCommit;
         document.getElementById('legend-chart-diff').hidden = !data.beforeCommit;
         document.title = 'Archflow: ' + data.title;
         const select = document.getElementById('view');
-        select.replaceChildren(...data.views.map((view, index) => new Option(VIEW_LABELS[view.view] || view.view, index)));
-        const outline = data.views.findIndex(view => view.view === 'outline');
+        select.replaceChildren(...data.views.map((view, index) => new Option(VIEW_LABELS[view] || view, index)));
+        const outline = data.views.indexOf('outline');
         select.value = String(Math.max(outline, 0));
         showView(Math.max(outline, 0));
-        if (pendingReveal) {
-            const [file, line, exact, following] = pendingReveal;
-            pendingReveal = null;
-            window.archflowReveal(file, line, exact, following);
+    };
+
+    window.archflowAnswer = function (id, result) {
+        const resolve = queries.waiting.get(id);
+        queries.waiting.delete(id);
+        if (resolve) {
+            resolve(result);
         }
     };
 
     window.archflowReveal = function (file, line, exact, following) {
-        if (!state.graph) {
+        if (!state.graph || state.loading) {
             pendingReveal = [file, line, exact, following];
             return;
         }
-        const target = locate(file, line, exact);
-        if (!target) {
-            return;
-        }
-        if (target.id !== state.selected || target.partner !== state.partner) {
-            if (!following) {
-                closeChart();
-                record(target.id, target.partner, target.forced);
+        const ticket = ++state.reveals;
+        source.locate(state.graph.view, file, line, exact).then(found => {
+            const target = ticket === state.reveals && !state.loading ? locate(found, exact) : null;
+            if (!target) {
+                return;
             }
-            reveal(target.id, target.partner, target.forced);
-        }
-        const note = document.getElementById('details-note');
-        note.textContent = target.note || '';
-        note.hidden = !target.note;
+            if (target.id !== state.selected || target.partner !== state.partner) {
+                if (!following) {
+                    closeChart();
+                    record(target.id, target.partner, target.forced);
+                }
+                reveal(target.id, target.partner, target.forced);
+            }
+            const note = document.getElementById('details-note');
+            note.textContent = target.note || '';
+            note.hidden = !target.note;
+        });
     };
 
+    function embeddedSource(data) {
+        return {
+            graph: view => Promise.resolve(data.graphs[view]),
+            details: (view, id) => Promise.resolve(data.details[view][id] || {flow: [], chart: null}),
+            sites: (view, edges) => Promise.resolve(edges.map(edge => data.sites[view][edgeKey(edge)] || [])),
+            locate: () => Promise.resolve(null)
+        };
+    }
+
+    function hostSource(session) {
+        const ask = request => new Promise(resolve => {
+            const id = ++queries.next;
+            queries.waiting.set(id, resolve);
+            window.archflowQuery(id, session, JSON.stringify(request));
+        });
+        return {
+            graph: view => ask({type: 'graph', view}),
+            details: (view, id) => ask({type: 'details', view, id}),
+            sites: (view, edges) => ask({type: 'sites', view, edges: edges.map(({kind, from, to}) => ({kind, from, to}))}),
+            locate: (view, file, line, exact) => ask({type: 'locate', view, file, line, exact})
+        };
+    }
+
+    function edgeKey(edge) {
+        return edge.kind + '|' + edge.from + '|' + edge.to;
+    }
+
+    function details(id) {
+        const node = state.byId.get(id);
+        if (!node || !node.chart) {
+            return Promise.resolve({flow: [], chart: null});
+        }
+        if (!state.details.has(id)) {
+            state.details.set(id, source.details(state.graph.view, id));
+        }
+        return state.details.get(id);
+    }
+
+    function sitesOf(edges) {
+        const missing = edges.filter(edge => !state.sites.has(edgeKey(edge)));
+        if (missing.length > 0) {
+            const asked = source.sites(state.graph.view, missing);
+            missing.forEach((edge, index) => state.sites.set(edgeKey(edge), asked.then(lists => lists[index])));
+        }
+        return Promise.all(edges.map(edge => state.sites.get(edgeKey(edge))));
+    }
+
     function showView(index) {
-        const graph = state.data.views[index];
+        const token = ++state.loads;
+        state.loading = true;
+        document.getElementById('busy').hidden = false;
+        source.graph(state.data.views[index]).then(graph => {
+            if (token === state.loads) {
+                state.loading = false;
+                document.getElementById('busy').hidden = true;
+                applyView(graph);
+            }
+        });
+    }
+
+    function applyView(graph) {
         state.graph = graph;
+        state.details = new Map();
+        state.sites = new Map();
         state.byId = new Map(graph.nodes.map(node => [node.id, node]));
         state.children = new Map();
         for (const node of graph.nodes) {
@@ -215,6 +286,11 @@
             openChart(chart.id);
         } else {
             closeChart();
+        }
+        if (pendingReveal) {
+            const [file, line, exact, following] = pendingReveal;
+            pendingReveal = null;
+            window.archflowReveal(file, line, exact, following);
         }
     }
 
@@ -447,14 +523,20 @@
     }
 
     function places() {
-        if (state.partner) {
-            const seen = new Set();
-            return pickedEdges()
-                .flatMap(edge => (edge.sites || []).map(site => ({...site, commit: commitOfEdge(edge), change: edge.change})))
-                .filter(place => !seen.has(place.file + ':' + place.line) && seen.add(place.file + ':' + place.line));
+        if (!state.partner) {
+            const node = state.byId.get(state.selected);
+            return Promise.resolve(node && node.file ? [declaration(node)] : []);
         }
-        const node = state.byId.get(state.selected);
-        return node && node.file ? [nodePlace(node, node.line, {kind: node.kind, text: ''})] : [];
+        const edges = pickedEdges();
+        return sitesOf(edges).then(lists => {
+            const seen = new Set();
+            return edges.flatMap((edge, index) => lists[index].map(site => ({...site, commit: commitOfEdge(edge), change: edge.change})))
+                .filter(place => !seen.has(place.file + ':' + place.line) && seen.add(place.file + ':' + place.line));
+        });
+    }
+
+    function declaration(node) {
+        return nodePlace(node, node.line, {kind: node.kind, text: ''});
     }
 
     function nodePlace(node, line, extra) {
@@ -470,10 +552,11 @@
     }
 
     function openSource(plain = false) {
-        const found = places();
-        if (canOpen() && found.length === 1) {
-            open(found[0], plain);
-        }
+        places().then(found => {
+            if (canOpen() && found.length === 1) {
+                open(found[0], plain);
+            }
+        });
     }
 
     function open(place, plain = false) {
@@ -484,27 +567,30 @@
         }
     }
 
-    function renderSource() {
+    function renderSource(ticket) {
         const button = document.getElementById('source');
-        const found = places();
         button.hidden = !canOpen();
-        button.disabled = found.length !== 1;
-        if (found.length > 1) {
-            button.title = 'Several places, pick one in the details or by right click';
-        } else if (found.length === 1 && showsDiff(found[0])) {
-            button.title = 'Show the changes in the editor (Ctrl+click or F4)';
-        } else {
-            button.title = 'Open in the editor (Ctrl+click or F4)';
-        }
+        button.disabled = true;
+        places().then(found => {
+            if (ticket !== state.ticket) {
+                return;
+            }
+            button.disabled = found.length !== 1;
+            if (found.length > 1) {
+                button.title = 'Several places, pick one in the details or by right click';
+            } else if (found.length === 1 && showsDiff(found[0])) {
+                button.title = 'Show the changes in the editor (Ctrl+click or F4)';
+            } else {
+                button.title = 'Open in the editor (Ctrl+click or F4)';
+            }
+        });
     }
 
     function openMenu(element, position) {
-        const menu = document.getElementById('menu');
-        const items = [];
         if (element.isNode()) {
             const node = state.byId.get(element.id());
-            const place = node.file ? places()[0] : null;
-            if (place && showsDiff(place)) {
+            const items = [];
+            if (node.file && showsDiff(declaration(node))) {
                 items.push(menuItem('Show changes', () => openSource(), canOpen()));
             }
             items.push(menuItem('Open source', () => openSource(true), canOpen() && Boolean(node.file)));
@@ -514,14 +600,25 @@
             if (state.children.has(node.id)) {
                 items.push(menuItem(state.expanded.has(node.id) ? 'Collapse' : 'Expand', () => toggle(node.id), true));
             }
-        } else {
-            const found = places();
-            found.slice(0, MENU_PLACES).forEach(place => items.push(menuItem(fileName(place.file) + ':' + place.line + '  ' + siteLabel(place),
-                () => open(place), canOpen())));
+            showMenu(items, position);
+            return;
+        }
+        const ticket = state.ticket;
+        places().then(found => {
+            if (ticket !== state.ticket) {
+                return;
+            }
+            const items = found.slice(0, MENU_PLACES).map(place => menuItem(fileName(place.file) + ':' + place.line + '  ' + siteLabel(place),
+                () => open(place), canOpen()));
             if (found.length > MENU_PLACES) {
                 items.push(menuItem('… ' + (found.length - MENU_PLACES) + ' more in the details', null, false));
             }
-        }
+            showMenu(items, position);
+        });
+    }
+
+    function showMenu(items, position) {
+        const menu = document.getElementById('menu');
         if (items.length === 0) {
             return;
         }
@@ -557,36 +654,23 @@
         document.getElementById('menu').hidden = true;
     }
 
-    function locate(file, line, exact) {
-        if (exact) {
-            const edges = state.graph.edges.filter(availableEdge).filter(edge => (edge.sites || [])
-                .some(site => site.file === file && site.line === line && !DECLARING_SITES.has(site.kind)));
-            const edge = edges.find(candidate => state.kinds.has(candidate.kind)) || edges[0];
-            if (edge) {
-                return {id: edge.from, partner: edge.to, forced: !state.kinds.has(edge.kind), note: null};
-            }
-            const node = innermost(state.graph.nodes.filter(candidate => available(candidate.id)), file, line);
-            if (node) {
-                return {id: node.id, partner: null, forced: false, note: elsewhere(file, line, node)};
-            }
-        }
-        const type = state.graph.nodes.find(node => (node.kind === 'type' || node.kind === 'module') && node.file === file && available(node.id));
-        const note = exact ? null : 'The file in the editor differs from the shown commit, so only its type is selected.';
-        return type ? {id: type.id, partner: null, forced: false, note} : null;
-    }
-
-    function innermost(nodes, file, line) {
-        return nodes.filter(node => node.file === file && node.line <= line && line < node.line + node.lines)
-            .reduce((best, node) => !best || node.lines < best.lines ? node : best, null);
-    }
-
-    function elsewhere(file, line, node) {
-        const all = state.data.views.find(view => view.view === 'all-functions');
-        if (!all || all === state.graph) {
+    function locate(found, exact) {
+        if (!found) {
             return null;
         }
-        const exact = innermost(all.nodes, file, line);
-        return exact && exact.id !== node.id ? short(exact.id) + ' is not in this view, All functions shows it.' : null;
+        const edges = found.edges.filter(availableEdge);
+        const edge = edges.find(candidate => state.kinds.has(candidate.kind)) || edges[0];
+        if (edge) {
+            return {id: edge.from, partner: edge.to, forced: !state.kinds.has(edge.kind), note: null};
+        }
+        const node = found.nodes.find(available);
+        if (node) {
+            const note = found.elsewhere && found.elsewhere !== node ? short(found.elsewhere) + ' is not in this view, All functions shows it.' : null;
+            return {id: node, partner: null, forced: false, note};
+        }
+        const type = found.files.find(available);
+        const note = exact ? null : 'The file in the editor differs from the shown commit, so only its type is selected.';
+        return type ? {id: type, partner: null, forced: false, note} : null;
     }
 
     function go(id, partner, change) {
@@ -907,6 +991,7 @@
     }
 
     function select(id, partner, change) {
+        const ticket = ++state.ticket;
         state.selected = id;
         state.partner = partner;
         state.change = change;
@@ -914,7 +999,7 @@
         cy.elements().removeClass('chosen');
         cy.edges().removeClass('highlight');
         highlightSelected();
-        renderSource();
+        renderSource(ticket);
         document.getElementById('details-note').hidden = true;
         const section = document.getElementById('details');
         const node = id && state.byId.get(id);
@@ -924,7 +1009,7 @@
         }
         section.hidden = false;
         if (partner) {
-            renderEdgeDetails();
+            renderEdgeDetails(ticket);
             return;
         }
         document.getElementById('details-chart').hidden = !node.chart;
@@ -944,30 +1029,42 @@
             meta.append(place);
         }
         const flow = document.getElementById('details-flow');
-        flow.replaceChildren(...(node.flow || []).map(line => flowLine(node, line)));
+        flow.replaceChildren();
+        details(id).then(found => {
+            if (ticket === state.ticket) {
+                flow.replaceChildren(...found.flow.map(line => flowLine(node, line)));
+            }
+        });
     }
 
-    function renderEdgeDetails() {
+    function renderEdgeDetails(ticket) {
         document.getElementById('details-chart').hidden = true;
         document.getElementById('details-name').textContent = label(state.byId.get(state.selected)) + ' → ' + label(state.byId.get(state.partner));
         const edges = pickedEdges();
         document.getElementById('details-meta').replaceChildren(edges.length + (edges.length === 1 ? ' edge' : ' edges'));
-        const items = [];
-        for (const edge of edges) {
-            const header = document.createElement('li');
-            header.className = ['edge', edge.change].filter(Boolean).join(' ');
-            header.textContent = edge.kind + ' ' + short(edge.from) + ' → ' + short(edge.to);
-            items.push(header);
-            for (const site of edge.sites || []) {
-                const item = document.createElement('li');
-                const number = document.createElement('span');
-                number.className = 'line';
-                number.append(sourceLink(String(site.line), {file: site.file, line: site.line, commit: commitOfEdge(edge), change: edge.change}));
-                item.append(number, '  ' + siteLabel(site));
-                items.push(item);
+        const list = document.getElementById('details-flow');
+        list.replaceChildren();
+        sitesOf(edges).then(lists => {
+            if (ticket !== state.ticket) {
+                return;
             }
-        }
-        document.getElementById('details-flow').replaceChildren(...items);
+            const items = [];
+            edges.forEach((edge, index) => {
+                const header = document.createElement('li');
+                header.className = ['edge', edge.change].filter(Boolean).join(' ');
+                header.textContent = edge.kind + ' ' + short(edge.from) + ' → ' + short(edge.to);
+                items.push(header);
+                for (const site of lists[index]) {
+                    const item = document.createElement('li');
+                    const number = document.createElement('span');
+                    number.className = 'line';
+                    number.append(sourceLink(String(site.line), {file: site.file, line: site.line, commit: commitOfEdge(edge), change: edge.change}));
+                    item.append(number, '  ' + siteLabel(site));
+                    items.push(item);
+                }
+            });
+            list.replaceChildren(...items);
+        });
     }
 
     function flowLine(node, line) {
@@ -1032,11 +1129,20 @@
             });
         }
         chart.cy.resize();
-        const elements = node.chart.boxes.map(box => ({group: 'nodes', data: {id: 'b' + box.id, label: boxLabel(box), target: box.target},
+        chart.cy.elements().remove();
+        details(id).then(found => {
+            if (chart.id === id && state.byId.get(id) === node && found.chart) {
+                drawChart(found.chart);
+            }
+        });
+    }
+
+    function drawChart(flowChart) {
+        const elements = flowChart.boxes.map(box => ({group: 'nodes', data: {id: 'b' + box.id, label: boxLabel(box), target: box.target},
             position: {x: 0, y: box.id * CHART_ROW},
             classes: [box.kind.toLowerCase(), box.target && state.byId.has(box.target) ? 'link' : null, box.change && box.change.toLowerCase()]
                 .filter(Boolean).join(' ')}));
-        node.chart.arrows.forEach((arrow, index) => elements.push({group: 'edges', data: {id: 'a' + index, source: 'b' + arrow.from, target: 'b' + arrow.to}}));
+        flowChart.arrows.forEach((arrow, index) => elements.push({group: 'edges', data: {id: 'a' + index, source: 'b' + arrow.from, target: 'b' + arrow.to}}));
         chart.cy.batch(() => {
             chart.cy.elements().remove();
             chart.cy.add(elements);

@@ -14,16 +14,22 @@ import com.yanny.archflow.lang.Language;
 import com.yanny.archflow.lang.Languages;
 import com.yanny.archflow.model.Model;
 import com.yanny.archflow.present.ViewerData;
+import com.yanny.archflow.present.ViewerSession;
+import com.yanny.archflow.view.View;
 import com.yanny.archflow.view.ViewOptions;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Service(Service.Level.PROJECT)
 public final class ArchflowService implements Disposable {
     public record Selection(String from, String to, boolean single, Sources sources, int minLines) {
+    }
+
+    private record Shown(long id, ViewerSession session) {
     }
 
     private final Project project;
@@ -31,6 +37,8 @@ public final class ArchflowService implements Disposable {
     private GitRepo git;
     private ModelSource source;
     private Sources sources;
+    private final AtomicLong sessions = new AtomicLong();
+    private volatile Shown shown;
     private final FactCache facts = new FactCache(ArchflowCachesInvalidator.cacheDir().resolve("facts"));
 
     public ArchflowService(Project project) {
@@ -82,7 +90,16 @@ public final class ArchflowService implements Disposable {
         String title = (beforeCommit == null ? "" : shortId(beforeCommit) + " → ")
                 + (afterCommit == null ? "working copy" : shortId(afterCommit));
         ViewOptions options = ViewOptions.DEFAULT.withMinLines(selection.minLines());
-        return ViewerData.json(ViewerData.data(title, beforeCommit, before, afterCommit, after, options));
+        ViewerSession session = new ViewerSession(title, beforeCommit, before, afterCommit, after, options);
+        session.graph(View.OUTLINE);
+        long id = sessions.incrementAndGet();
+        shown = new Shown(id, session);
+        return ViewerData.json(session.summary(id));
+    }
+
+    public String answer(long session, String request) {
+        Shown current = shown;
+        return current == null || current.id() != session ? null : current.session().answer(request);
     }
 
     private static Progress labelled(Progress progress, String label) {

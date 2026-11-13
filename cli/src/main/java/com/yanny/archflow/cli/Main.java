@@ -11,6 +11,7 @@ import com.yanny.archflow.json.ModelJson;
 import com.yanny.archflow.model.Model;
 import com.yanny.archflow.model.ModelDump;
 import com.yanny.archflow.present.ViewerData;
+import com.yanny.archflow.present.ViewerSession;
 import com.yanny.archflow.viewer.ViewerPage;
 
 import java.io.IOException;
@@ -109,7 +110,7 @@ public final class Main {
         }
         String name = options.repo().toAbsolutePath().normalize().getFileName().toString();
         String title = name + " " + (revisions.isEmpty() ? "working copy" : String.join(" → ", revisions));
-        ViewerData.Data data = ViewerData.data(title, beforeCommit, before, commit, after, options.viewOptions());
+        ViewerData.Data data = new ViewerSession(title, beforeCommit, before, commit, after, options.viewOptions()).embedded();
         Files.writeString(options.out(), ViewerPage.html(ViewerData.json(data)));
         out.println(options.out().toAbsolutePath());
     }

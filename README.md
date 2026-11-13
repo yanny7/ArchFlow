@@ -24,7 +24,8 @@ command line, a web viewer and an IntelliJ plugin.
   so no commit is ever checked out.
 - **IntelliJ plugin.** A tool window with the graph, a commit picker, "Show in Archflow" from the editor and from the
   VCS log, Follow caret, and Ctrl+click or F4 to open the source of a node or edge, or the diff of its file when it
-  changed.
+  changed. The tool window loads one view at a time and the flow and places of what is picked on demand, so a
+  codebase of a million lines fits in it.
 
 ## Requirements
 

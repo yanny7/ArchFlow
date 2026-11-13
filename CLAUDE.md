@@ -95,7 +95,7 @@ IntelliJ plugin.
     `plugin` know no language.
   - `view` and `diff` work on models only. `json` serialises a model. `git` reads sources through JGit. `history`
     caches facts and models and builds the architecture log. `present` turns models into the viewer's JSON
-    (`ViewerData`).
+    (`ViewerData` holds its shapes, `ViewerSession` computes each view on first use and answers the page's questions).
 - **Model.**
   - Nodes: package, module, type and method, each with its parent and source location; a method also has its number
     of lines. A package is only a namespace; a module is a unit that is not a class but holds methods, types and
@@ -159,9 +159,18 @@ IntelliJ plugin.
 ## Viewer
 
 - The page receives everything as JSON and knows no Java. Hooks: `archflowLoad(data)`, `archflowTheme(theme)`,
-  `archflowMessage(text)`, `archflowReveal(file, line, exact, following)`; the host may provide `archflowOpen(file,
-  line, commit)` and `archflowDiff(file, line, before, after, removed)`. Data reaches the page through
-  `ViewerPage.parse` (a `JSON.parse` of a string literal).
+  `archflowMessage(text)`, `archflowReveal(file, line, exact, following)`, `archflowAnswer(id, result)`; the host may
+  provide `archflowOpen(file, line, commit)`, `archflowDiff(file, line, before, after, removed)` and
+  `archflowQuery(id, session, request)`. Data reaches the page through `ViewerPage.parse` (a `JSON.parse` of a string
+  literal).
+- The page reads its data from one source with four asynchronous questions: the graph of a view (nodes without flow,
+  edges without places, changes), the flow and flowchart of a node, the places of edges, and what a line of a file
+  locates. A page from `archflow html` embeds every answer (`ViewerSession.embedded`) and locates nothing; in the
+  plugin, `archflowLoad` gets only the title, commits, view names and a session number, and every question goes to
+  the host (`archflowQuery`, answered by `archflowAnswer`) for the current session. A view loads when it is shown,
+  details when a node or edge is picked, so the page holds one view's graph, never every flow and place (a kernel of
+  a million lines: 15 MB for the outline instead of 191 MB for everything). Every answer that arrives after the
+  selection, view or session it was asked for has changed is dropped.
 - An edge is drawn between the nearest visible ancestors of its two ends; edges merge between collapsed boxes.
 - Each fact has its own visual channel: node kind by fill and shape, edge kind by line pattern and arrow, change by
   color only (node border, edge line), selection by a full border on nodes and a halo on edges. A collapsed node shows
@@ -226,8 +235,11 @@ IntelliJ plugin.
   with a note in the status bar.
 - With To on the working copy, a saved source file (or `package.json` or `.gpr`) under the project rebuilds the model
   after 1.5 s.
-- "Show in Archflow" (editor menu) and Follow caret call `archflowReveal`: the page selects an edge used on that line
-  (a call, a field type or an import), else the innermost node holding the line, else the type of the file. A
+- "Show in Archflow" (editor menu) and Follow caret call `archflowReveal`: the page asks the host what the line
+  locates (`ViewerSession.locate`: the edges used on that line, the nodes holding it from the innermost, the types and
+  modules of the file, and the innermost node of All functions) and selects the first that is not hidden: an edge
+  used on that line (a call, a field type or an import), else the innermost node holding the line, else the type of
+  the file. A
   declaration line selects its method or type. Lines are exact for the working copy, or when the editor text equals
   the file in the To commit; otherwise only the type is selected. Following the caret leaves the trail as it is.
 - Settings (paths, project, scenario, `minLines`, follow caret) are in `.idea/archflow.xml`; models and facts are

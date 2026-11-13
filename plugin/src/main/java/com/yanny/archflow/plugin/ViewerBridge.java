@@ -23,6 +23,7 @@ final class ViewerBridge implements Disposable {
     private final JBCefBrowser browser = new JBCefBrowser();
     private final JBCefJSQuery openQuery;
     private final JBCefJSQuery diffQuery;
+    private final JBCefJSQuery query;
     private final List<String> pending = new ArrayList<>();
     private boolean loaded;
 
@@ -42,6 +43,12 @@ final class ViewerBridge implements Disposable {
             String[] parts = request.split("\n", -1);
             SourceNavigator.diff(project, parts[0], Integer.parseInt(parts[1]), parts[2], parts[3].isEmpty() ? null : parts[3],
                     Boolean.parseBoolean(parts[4]));
+            return null;
+        });
+        query = JBCefJSQuery.create((JBCefBrowserBase) browser);
+        Disposer.register(this, query);
+        query.addHandler(request -> {
+            ApplicationManager.getApplication().executeOnPooledThread(() -> answer(request));
             return null;
         });
         browser.getJBCefClient().addLoadHandler(new CefLoadHandlerAdapter() {
@@ -78,10 +85,24 @@ final class ViewerBridge implements Disposable {
                 + openQuery.inject("file + '\\n' + line + '\\n' + (commit || '')") + "};");
         execute("window.archflowDiff = function (file, line, before, after, removed) {"
                 + diffQuery.inject("file + '\\n' + line + '\\n' + before + '\\n' + (after || '') + '\\n' + removed") + "};");
+        execute("window.archflowQuery = function (id, session, request) {"
+                + query.inject("id + '\\n' + session + '\\n' + request") + "};");
         applyTheme();
         loaded = true;
         pending.forEach(this::execute);
         pending.clear();
+    }
+
+    private void answer(String request) {
+        String[] parts = request.split("\n", 3);
+        try {
+            String answer = ArchflowService.of(project).answer(Long.parseLong(parts[1]), parts[2]);
+            if (answer != null) {
+                deliver("archflowAnswer(" + parts[0] + ", " + ViewerPage.parse(answer) + ");");
+            }
+        } catch (RuntimeException e) {
+            message("Archflow failed: " + e.getMessage());
+        }
     }
 
     private void applyTheme() {
