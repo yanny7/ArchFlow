@@ -2,7 +2,8 @@ package com.yanny.archflow.lang.ada.link;
 
 import com.yanny.archflow.lang.ada.facts.AdaFacts;
 import com.yanny.archflow.lang.ada.facts.Declaration;
-import com.yanny.archflow.lang.ada.facts.FlowFact;
+import com.yanny.archflow.lang.FlowFact;
+import com.yanny.archflow.lang.ada.facts.CallFact;
 import com.yanny.archflow.lang.ada.facts.InstanceFacts;
 import com.yanny.archflow.lang.ada.facts.ObjectFacts;
 import com.yanny.archflow.lang.ada.facts.PackageFacts;
@@ -48,7 +49,7 @@ final class AdaIndex {
         final List<With> withs = new ArrayList<>();
         final List<String> files = new ArrayList<>();
         final Map<String, String> declarationFiles = new LinkedHashMap<>();
-        final List<FlowFact> init = new ArrayList<>();
+        final List<FlowFact<CallFact>> init = new ArrayList<>();
         Location location;
         Location initLocation;
         InstanceFacts instance;

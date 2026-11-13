@@ -2,7 +2,8 @@ package com.yanny.archflow.lang.ada.link;
 
 import com.yanny.archflow.lang.ModelBuilder;
 import com.yanny.archflow.lang.ada.facts.AdaFacts;
-import com.yanny.archflow.lang.ada.facts.FlowFact;
+import com.yanny.archflow.lang.FlowFact;
+import com.yanny.archflow.lang.ada.facts.CallFact;
 import com.yanny.archflow.lang.ada.facts.InstanceFacts;
 import com.yanny.archflow.lang.ada.facts.RenamingFacts;
 import com.yanny.archflow.lang.ada.facts.SubprogramFacts;
@@ -19,13 +20,11 @@ import com.yanny.archflow.model.Location;
 import com.yanny.archflow.model.Model;
 import com.yanny.archflow.model.Node;
 import com.yanny.archflow.model.NodeKind;
-import com.yanny.archflow.model.Site;
 import com.yanny.archflow.model.SiteKind;
 import com.yanny.archflow.model.Step;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 public final class AdaLinker {
     private record Target(String id, boolean external, boolean dropped) {
@@ -179,10 +178,10 @@ public final class AdaLinker {
         if (!model.node(new Node(id, NodeKind.METHOD, name, container, location))) {
             return false;
         }
-        List<FlowFact> flow = sub.body != null ? sub.body.flow() : List.of();
+        List<FlowFact<CallFact>> flow = sub.body != null ? sub.body.flow() : List.of();
         if (facts.renames() != null) {
-            flow = List.of(new FlowFact.Call(location.line(), AdaIndex.parts(facts.renames()), null, facts.params().stream().map(Param::type).toList(),
-                    facts.renames(), true));
+            flow = List.of(new FlowFact.Call<>(location.line(), new CallFact(AdaIndex.parts(facts.renames()), null, facts.params().stream().map(Param::type).toList(),
+                    facts.renames(), true)));
         }
         if (!flow.isEmpty()) {
             model.flow(id, steps(flow, sub.region, container, id, location.file()));
@@ -201,44 +200,24 @@ public final class AdaLinker {
     }
 
     private void depend(String from, String to, SiteKind kind, String file, int line, String text) {
-        if (to == null || to.equals(from) || from.startsWith(to + ".") || to.startsWith(from + ".")) {
-            return;
-        }
-        Edge edge = new Edge(EdgeKind.DEPENDENCY, from, to);
-        model.edge(edge);
-        model.site(new Site(edge, kind, file, line, text));
+        model.depend(from, to, kind, file, line, text);
     }
 
-    private List<Step> steps(List<FlowFact> facts, Region region, String container, String method, String file) {
-        return facts.stream()
-                .map(fact -> step(fact, region, container, method, file))
-                .filter(Objects::nonNull)
-                .toList();
-    }
-
-    private Step step(FlowFact fact, Region region, String container, String method, String file) {
-        return switch (fact) {
-            case FlowFact.Call call -> {
-                Target target = target(call, region);
-                if (target.dropped()) {
-                    yield null;
-                }
-                if (target.id() != null) {
-                    model.edge(new Edge(EdgeKind.CALL, method, target.id()));
-                    depend(container, target.id().substring(0, target.id().indexOf('#')), SiteKind.CALL, file, call.line(), call.text());
-                }
-                yield new Step.Call(call.line(), target.id(), call.text(), target.external());
+    private List<Step> steps(List<FlowFact<CallFact>> facts, Region region, String container, String method, String file) {
+        return ModelBuilder.steps(facts, fact -> {
+            CallFact call = fact.call();
+            Target target = target(call, region);
+            if (target.dropped()) {
+                return null;
             }
-            case FlowFact.Branch branch -> new Step.Branch(branch.line(), branch.subject(), branch.arms().stream()
-                    .map(arm -> new Step.Arm(arm.condition(), steps(arm.facts(), region, container, method, file)))
-                    .toList());
-            case FlowFact.Loop loop -> new Step.Loop(loop.line(), loop.header(), steps(loop.facts(), region, container, method, file));
-            case FlowFact.Return ret -> new Step.Return(ret.line());
-            case FlowFact.Throw thrown -> new Step.Throw(thrown.line(), thrown.text());
-        };
+            if (target.id() != null) {
+                model.call(method, container, target.id(), file, fact.line(), call.text());
+            }
+            return new Step.Call(fact.line(), target.id(), call.text(), target.external());
+        });
     }
 
-    private Target target(FlowFact.Call call, Region region) {
+    private Target target(CallFact call, Region region) {
         if (call.path().isEmpty()) {
             return Target.UNKNOWN;
         }

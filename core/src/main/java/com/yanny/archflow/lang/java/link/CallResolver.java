@@ -1,6 +1,6 @@
 package com.yanny.archflow.lang.java.link;
 
-import com.yanny.archflow.lang.java.facts.FlowFact;
+import com.yanny.archflow.lang.java.facts.CallFact;
 import com.yanny.archflow.lang.java.facts.Import;
 import com.yanny.archflow.lang.java.facts.MethodFacts;
 import com.yanny.archflow.lang.java.facts.Param;
@@ -32,7 +32,7 @@ final class CallResolver {
         this.index = index;
     }
 
-    Target target(FlowFact.Call call, TypeInfo current) {
+    Target target(CallFact call, TypeInfo current) {
         if (!call.name().equals(MethodFacts.CONSTRUCTOR)) {
             Found found = method(call.receiver(), call.name(), call.args(), current);
             if (found == null) {

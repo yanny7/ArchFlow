@@ -1,16 +1,20 @@
 package com.yanny.archflow.lang;
 
 import com.yanny.archflow.model.Edge;
+import com.yanny.archflow.model.EdgeKind;
 import com.yanny.archflow.model.Model;
 import com.yanny.archflow.model.Node;
 import com.yanny.archflow.model.Site;
+import com.yanny.archflow.model.SiteKind;
 import com.yanny.archflow.model.Step;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 
 public final class ModelBuilder {
     private final Map<String, Node> nodes = new LinkedHashMap<>();
@@ -32,6 +36,41 @@ public final class ModelBuilder {
 
     public void site(Site site) {
         sites.add(site);
+    }
+
+    public void depend(String from, String to, SiteKind kind, String file, int line, String text) {
+        if (to == null || to.equals(from) || inside(from, to) || inside(to, from)) {
+            return;
+        }
+        Edge edge = new Edge(EdgeKind.DEPENDENCY, from, to);
+        edge(edge);
+        site(new Site(edge, kind, file, line, text));
+    }
+
+    public void call(String method, String container, String target, String file, int line, String text) {
+        edge(new Edge(EdgeKind.CALL, method, target));
+        int hash = target.indexOf('#');
+        depend(container, hash < 0 ? target : target.substring(0, hash), SiteKind.CALL, file, line, text);
+    }
+
+    private static boolean inside(String id, String container) {
+        return id.length() > container.length() && id.startsWith(container) && ".#/".indexOf(id.charAt(container.length())) >= 0;
+    }
+
+    public static <C> List<Step> steps(List<FlowFact<C>> facts, Function<FlowFact.Call<C>, Step.Call> calls) {
+        return facts.stream().map(fact -> step(fact, calls)).filter(Objects::nonNull).toList();
+    }
+
+    private static <C> Step step(FlowFact<C> fact, Function<FlowFact.Call<C>, Step.Call> calls) {
+        return switch (fact) {
+            case FlowFact.Call<C> call -> calls.apply(call);
+            case FlowFact.Branch<C> branch -> new Step.Branch(branch.line(), branch.subject(), branch.arms().stream()
+                    .map(arm -> new Step.Arm(arm.condition(), steps(arm.facts(), calls)))
+                    .toList());
+            case FlowFact.Loop<C> loop -> new Step.Loop(loop.line(), loop.header(), steps(loop.facts(), calls));
+            case FlowFact.Return<C> ret -> new Step.Return(ret.line());
+            case FlowFact.Throw<C> thrown -> new Step.Throw(thrown.line(), thrown.text());
+        };
     }
 
     public Set<Edge> edges() {

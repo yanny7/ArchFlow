@@ -1,6 +1,8 @@
 package com.yanny.archflow.lang.ada.extract;
 
+import com.yanny.archflow.lang.FlowFact;
 import com.yanny.archflow.lang.ada.facts.AdaFacts;
+import com.yanny.archflow.lang.ada.facts.CallFact;
 import com.yanny.archflow.lang.ada.facts.Declaration;
 import com.yanny.archflow.lang.ada.facts.InstanceFacts;
 import com.yanny.archflow.lang.ada.facts.ObjectFacts;
@@ -210,7 +212,7 @@ final class AdaReader {
                 statements.add(child);
             }
         }
-        List<com.yanny.archflow.lang.ada.facts.FlowFact> init = statements.isEmpty() ? List.of() : AdaFlow.read(syntax, List.of(), statements);
+        List<FlowFact<CallFact>> init = statements.isEmpty() ? List.of() : AdaFlow.read(syntax, List.of(), statements);
         Location initLocation = statements.isEmpty() ? null
                 : new Location(file, statements.getFirst().line, statements.getLast().endLine);
         return new PackageFacts(name == null ? "?" : name, body, generic, location(syn), declarations, uses, init, initLocation);

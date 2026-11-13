@@ -1,7 +1,8 @@
 package com.yanny.archflow.lang.ts.extract;
 
 import com.yanny.archflow.lang.treesitter.CaptureTree.Syn;
-import com.yanny.archflow.lang.ts.facts.FlowFact;
+import com.yanny.archflow.lang.FlowFact;
+import com.yanny.archflow.lang.ts.facts.CallFact;
 import com.yanny.archflow.lang.ts.facts.FunctionFacts;
 import com.yanny.archflow.lang.ts.facts.Param;
 import com.yanny.archflow.lang.ts.facts.Receiver;
@@ -28,11 +29,11 @@ final class FlowReader {
         this.primary = primary;
     }
 
-    static List<FlowFact> read(Syntax syntax, List<Param> params, List<Syn> items, Syn primary) {
+    static List<FlowFact<CallFact>> read(Syntax syntax, List<Param> params, List<Syn> items, Syn primary) {
         FlowReader reader = new FlowReader(syntax, primary);
         params.forEach(reader::declare);
         items.forEach(reader::scan);
-        List<FlowFact> out = new ArrayList<>();
+        List<FlowFact<CallFact>> out = new ArrayList<>();
         items.forEach(item -> reader.step(item, out));
         return out;
     }
@@ -94,24 +95,24 @@ final class FlowReader {
         }
     }
 
-    private List<FlowFact> steps(List<Syn> items) {
-        List<FlowFact> out = new ArrayList<>();
+    private List<FlowFact<CallFact>> steps(List<Syn> items) {
+        List<FlowFact<CallFact>> out = new ArrayList<>();
         items.forEach(item -> step(item, out));
         return out;
     }
 
-    private void children(Syn syn, List<FlowFact> out) {
+    private void children(Syn syn, List<FlowFact<CallFact>> out) {
         syn.children.forEach(child -> step(child, out));
     }
 
-    private void step(Syn syn, List<FlowFact> out) {
+    private void step(Syn syn, List<FlowFact<CallFact>> out) {
         switch (syn.kind) {
             case "call" -> call(syn, out);
             case "new" -> {
                 children(syn, out);
                 TypeRef type = syntax.expressionRef(syntax.field(syn.node, "constructor"), syntax.field(syn.node, "type_arguments"));
                 Receiver receiver = type == null ? new Receiver.Unknown() : new Receiver.Typed(type);
-                out.add(new FlowFact.Call(syn.line, receiver, FunctionFacts.CONSTRUCTOR, syntax.compact(syn.node), false));
+                out.add(new FlowFact.Call<>(syn.line, new CallFact(receiver, FunctionFacts.CONSTRUCTOR, syntax.compact(syn.node), false)));
             }
             case "element" -> {
                 children(syn, out);
@@ -123,7 +124,7 @@ final class FlowReader {
                 TSNode init = syntax.field(syn.node, "initializer");
                 steps(syn.within(init)).forEach(out::add);
                 TSNode body = syntax.field(syn.node, "body");
-                out.add(new FlowFact.Loop(syn.line, header(syn, body), steps(syn.outside(init))));
+                out.add(new FlowFact.Loop<>(syn.line, header(syn, body), steps(syn.outside(init))));
             }
             case "for_in" -> {
                 TSNode right = syntax.field(syn.node, "right");
@@ -134,18 +135,18 @@ final class FlowReader {
                         && syntax.text(operator).equals("of")) {
                     locals.put(syntax.text(left), new Receiver.Element(receiver(right)));
                 }
-                out.add(new FlowFact.Loop(syn.line, header(syn, syntax.field(syn.node, "body")), steps(syn.outside(right))));
+                out.add(new FlowFact.Loop<>(syn.line, header(syn, syntax.field(syn.node, "body")), steps(syn.outside(right))));
             }
-            case "while" -> out.add(new FlowFact.Loop(syn.line,
+            case "while" -> out.add(new FlowFact.Loop<>(syn.line,
                     "while " + syntax.collapsed(syntax.field(syn.node, "condition")), steps(syn.children)));
-            case "do" -> out.add(new FlowFact.Loop(syn.line,
+            case "do" -> out.add(new FlowFact.Loop<>(syn.line,
                     "do while " + syntax.collapsed(syntax.field(syn.node, "condition")), steps(syn.children)));
-            case "catch" -> out.add(new FlowFact.Branch(syn.line, null,
-                    List.of(new FlowFact.Arm(header(syn, syntax.field(syn.node, "body")), steps(syn.children)))));
+            case "catch" -> out.add(new FlowFact.Branch<>(syn.line, null,
+                    List.of(new FlowFact.Arm<>(header(syn, syntax.field(syn.node, "body")), steps(syn.children)))));
             case "return" -> {
                 children(syn, out);
                 if (!inLambda) {
-                    out.add(new FlowFact.Return(syn.line));
+                    out.add(new FlowFact.Return<>(syn.line));
                 }
             }
             case "throw" -> {
@@ -157,16 +158,16 @@ final class FlowReader {
                 } else {
                     children(syn, out);
                 }
-                out.add(new FlowFact.Throw(syn.line, syntax.compact(thrown)));
+                out.add(new FlowFact.Throw<>(syn.line, syntax.compact(thrown)));
             }
             case "ternary" -> {
                 TSNode condition = syntax.field(syn.node, "condition");
                 steps(syn.within(condition)).forEach(out::add);
-                List<FlowFact> then = steps(syn.within(syntax.field(syn.node, "consequence")));
-                List<FlowFact> otherwise = steps(syn.within(syntax.field(syn.node, "alternative")));
+                List<FlowFact<CallFact>> then = steps(syn.within(syntax.field(syn.node, "consequence")));
+                List<FlowFact<CallFact>> otherwise = steps(syn.within(syntax.field(syn.node, "alternative")));
                 if (!then.isEmpty() || !otherwise.isEmpty()) {
-                    out.add(new FlowFact.Branch(syn.line, null, List.of(
-                            new FlowFact.Arm(syntax.collapsed(condition), then), new FlowFact.Arm(null, otherwise))));
+                    out.add(new FlowFact.Branch<>(syn.line, null, List.of(
+                            new FlowFact.Arm<>(syntax.collapsed(condition), then), new FlowFact.Arm<>(null, otherwise))));
                 }
             }
             case "variable" -> {
@@ -188,7 +189,7 @@ final class FlowReader {
         }
     }
 
-    private void lambda(Syn syn, List<FlowFact> out) {
+    private void lambda(Syn syn, List<FlowFact<CallFact>> out) {
         if (syn == primary) {
             children(syn, out);
             return;
@@ -204,7 +205,7 @@ final class FlowReader {
         return syntax.collapsed(syn.start, body == null ? syn.end : body.getStartByte());
     }
 
-    private void call(Syn syn, List<FlowFact> out) {
+    private void call(Syn syn, List<FlowFact<CallFact>> out) {
         children(syn, out);
         TSNode function = syntax.field(syn.node, "function");
         if (function == null) {
@@ -215,19 +216,19 @@ final class FlowReader {
             case "identifier" -> {
                 String name = syntax.text(function);
                 if (!localFunctions.contains(name)) {
-                    out.add(new FlowFact.Call(syn.line, implicit(name), name, text, false));
+                    out.add(new FlowFact.Call<>(syn.line, new CallFact(implicit(name), name, text, false)));
                 }
             }
-            case "member_expression" -> out.add(new FlowFact.Call(syn.line, receiver(syntax.field(function, "object")),
-                    syntax.text(syntax.field(function, "property")), text, false));
-            case "super" -> out.add(new FlowFact.Call(syn.line, new Receiver.Super(), FunctionFacts.CONSTRUCTOR, text, false));
+            case "member_expression" -> out.add(new FlowFact.Call<>(syn.line, new CallFact(receiver(syntax.field(function, "object")),
+                    syntax.text(syntax.field(function, "property")), text, false)));
+            case "super" -> out.add(new FlowFact.Call<>(syn.line, new CallFact(new Receiver.Super(), FunctionFacts.CONSTRUCTOR, text, false)));
             case "import" -> {
             }
-            default -> out.add(new FlowFact.Call(syn.line, new Receiver.Unknown(), "…", text, false));
+            default -> out.add(new FlowFact.Call<>(syn.line, new CallFact(new Receiver.Unknown(), "…", text, false)));
         }
     }
 
-    private void element(Syn syn, List<FlowFact> out) {
+    private void element(Syn syn, List<FlowFact<CallFact>> out) {
         TSNode name = syntax.field(syn.node, "name");
         if (name == null) {
             return;
@@ -237,11 +238,11 @@ final class FlowReader {
             case "identifier" -> {
                 String component = syntax.text(name);
                 if (Character.isUpperCase(component.charAt(0)) && !localFunctions.contains(component)) {
-                    out.add(new FlowFact.Call(syn.line, implicit(component), component, text, true));
+                    out.add(new FlowFact.Call<>(syn.line, new CallFact(implicit(component), component, text, true)));
                 }
             }
-            case "member_expression" -> out.add(new FlowFact.Call(syn.line, receiver(syntax.field(name, "object")),
-                    syntax.text(syntax.field(name, "property")), text, true));
+            case "member_expression" -> out.add(new FlowFact.Call<>(syn.line, new CallFact(receiver(syntax.field(name, "object")),
+                    syntax.text(syntax.field(name, "property")), text, true)));
             default -> {
             }
         }
@@ -251,14 +252,14 @@ final class FlowReader {
         return locals.containsKey(name) ? new Receiver.Unknown() : new Receiver.Implicit();
     }
 
-    private void ifChain(Syn syn, List<FlowFact> out) {
+    private void ifChain(Syn syn, List<FlowFact<CallFact>> out) {
         TSNode condition = syntax.field(syn.node, "condition");
         steps(syn.within(condition)).forEach(out::add);
-        List<FlowFact.Arm> arms = new ArrayList<>();
+        List<FlowFact.Arm<CallFact>> arms = new ArrayList<>();
         Syn current = syn;
         while (true) {
             TSNode currentCondition = syntax.field(current.node, "condition");
-            arms.add(new FlowFact.Arm(syntax.unparenthesized(currentCondition), steps(current.within(syntax.field(current.node, "consequence")))));
+            arms.add(new FlowFact.Arm<>(syntax.unparenthesized(currentCondition), steps(current.within(syntax.field(current.node, "consequence")))));
             TSNode alternative = syntax.field(current.node, "alternative");
             if (alternative == null) {
                 break;
@@ -269,23 +270,23 @@ final class FlowReader {
                 current = next;
                 continue;
             }
-            arms.add(new FlowFact.Arm(null, steps(current.within(alternative))));
+            arms.add(new FlowFact.Arm<>(null, steps(current.within(alternative))));
             break;
         }
-        out.add(new FlowFact.Branch(syn.line, null, arms));
+        out.add(new FlowFact.Branch<>(syn.line, null, arms));
     }
 
-    private void switchBranch(Syn syn, List<FlowFact> out) {
+    private void switchBranch(Syn syn, List<FlowFact<CallFact>> out) {
         TSNode value = syntax.field(syn.node, "value");
         steps(syn.within(value)).forEach(out::add);
-        List<FlowFact.Arm> arms = new ArrayList<>();
+        List<FlowFact.Arm<CallFact>> arms = new ArrayList<>();
         for (Syn entry : syn.children) {
             if (entry.kind.equals("case")) {
                 TSNode label = syntax.field(entry.node, "value");
-                arms.add(new FlowFact.Arm(label == null ? null : syntax.collapsed(label), steps(entry.outside(label))));
+                arms.add(new FlowFact.Arm<>(label == null ? null : syntax.collapsed(label), steps(entry.outside(label))));
             }
         }
-        out.add(new FlowFact.Branch(syn.line, value == null ? null : syntax.unparenthesized(value), arms));
+        out.add(new FlowFact.Branch<>(syn.line, value == null ? null : syntax.unparenthesized(value), arms));
     }
 
     private Receiver receiver(TSNode expression) {

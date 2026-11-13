@@ -3,7 +3,8 @@ package com.yanny.archflow.lang.ts.extract;
 import com.yanny.archflow.lang.treesitter.CaptureTree.Syn;
 import com.yanny.archflow.lang.ts.facts.Export;
 import com.yanny.archflow.lang.ts.facts.FieldFacts;
-import com.yanny.archflow.lang.ts.facts.FlowFact;
+import com.yanny.archflow.lang.FlowFact;
+import com.yanny.archflow.lang.ts.facts.CallFact;
 import com.yanny.archflow.lang.ts.facts.FunctionFacts;
 import com.yanny.archflow.lang.ts.facts.Import;
 import com.yanny.archflow.lang.ts.facts.ModuleFacts;
@@ -206,7 +207,7 @@ final class ModuleReader {
         List<Param> params = syntax.params(syntax.parameters(syn.node));
         TypeRef returnType = syntax.ref(syntax.field(syn.node, "return_type"));
         boolean declared = syntax.field(syn.node, "body") == null;
-        List<FlowFact> body = declared ? List.of() : FlowReader.read(syntax, params, items, primary);
+        List<FlowFact<CallFact>> body = declared ? List.of() : FlowReader.read(syntax, params, items, primary);
         return new FunctionFacts(name, params, returnType, location(syn), declared, body);
     }
 
@@ -328,7 +329,7 @@ final class ModuleReader {
         if (items.isEmpty()) {
             return;
         }
-        List<FlowFact> flow = FlowReader.read(syntax, List.of(), items, null);
+        List<FlowFact<CallFact>> flow = FlowReader.read(syntax, List.of(), items, null);
         if (!flow.isEmpty()) {
             Location location = new Location(file, items.getFirst().line, items.getLast().endLine);
             functions.put(name, new FunctionFacts(name, List.of(), null, location, false, flow));

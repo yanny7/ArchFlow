@@ -1,6 +1,7 @@
 package com.yanny.archflow.lang.ada.extract;
 
-import com.yanny.archflow.lang.ada.facts.FlowFact;
+import com.yanny.archflow.lang.FlowFact;
+import com.yanny.archflow.lang.ada.facts.CallFact;
 import com.yanny.archflow.lang.ada.facts.SubprogramFacts.Param;
 import com.yanny.archflow.lang.treesitter.CaptureTree.Syn;
 import org.treesitter.TSNode;
@@ -35,7 +36,7 @@ final class AdaFlow {
         this.syntax = syntax;
     }
 
-    static List<FlowFact> read(AdaSyntax syntax, List<Param> params, List<Syn> items) {
+    static List<FlowFact<CallFact>> read(AdaSyntax syntax, List<Param> params, List<Syn> items) {
         AdaFlow flow = new AdaFlow(syntax);
         params.forEach(param -> flow.locals.put(key(param.name()), param.type()));
         items.forEach(flow::scan);
@@ -110,17 +111,17 @@ final class AdaFlow {
         syn.children.forEach(this::scan);
     }
 
-    private List<FlowFact> steps(List<Syn> items) {
-        List<FlowFact> out = new ArrayList<>();
+    private List<FlowFact<CallFact>> steps(List<Syn> items) {
+        List<FlowFact<CallFact>> out = new ArrayList<>();
         items.forEach(item -> step(item, out));
         return out;
     }
 
-    private void children(Syn syn, List<FlowFact> out) {
+    private void children(Syn syn, List<FlowFact<CallFact>> out) {
         syn.children.forEach(child -> step(child, out));
     }
 
-    private void step(Syn syn, List<FlowFact> out) {
+    private void step(Syn syn, List<FlowFact<CallFact>> out) {
         if (SKIPPED.contains(syn.kind)) {
             return;
         }
@@ -142,24 +143,24 @@ final class AdaFlow {
             case "case" -> caseBranch(syn, out);
             case "loop" -> {
                 TSNode scheme = named(node, "iteration_scheme");
-                out.add(new FlowFact.Loop(syn.line, scheme == null ? "loop" : syntax.collapsed(scheme), steps(syn.children)));
+                out.add(new FlowFact.Loop<>(syn.line, scheme == null ? "loop" : syntax.collapsed(scheme), steps(syn.children)));
             }
             case "handler" -> {
                 int arrow = token(node, "=>");
                 String header = syntax.collapsed(syn.start, arrow < 0 ? syn.end : arrow);
-                out.add(new FlowFact.Branch(syn.line, null, List.of(new FlowFact.Arm(header, steps(syn.children)))));
+                out.add(new FlowFact.Branch<>(syn.line, null, List.of(new FlowFact.Arm<>(header, steps(syn.children)))));
             }
             case "select" -> selectBranch(syn, out);
             case "return" -> {
                 children(syn, out);
                 if (!nested) {
-                    out.add(new FlowFact.Return(syn.line));
+                    out.add(new FlowFact.Return<>(syn.line));
                 }
             }
             case "raise" -> {
                 children(syn, out);
                 TSNode name = syntax.field(node, "name");
-                out.add(new FlowFact.Throw(syn.line, name == null ? "raise" : syntax.collapsed(name)));
+                out.add(new FlowFact.Throw<>(syn.line, name == null ? "raise" : syntax.collapsed(name)));
             }
             case "subprogram_body" -> {
                 boolean outer = nested;
@@ -198,7 +199,7 @@ final class AdaFlow {
         return types;
     }
 
-    private void call(Syn syn, TSNode callee, List<String> args, boolean certain, List<FlowFact> out) {
+    private void call(Syn syn, TSNode callee, List<String> args, boolean certain, List<FlowFact<CallFact>> out) {
         if (callee == null || named(syn.node, "tick") != null) {
             return;
         }
@@ -206,21 +207,21 @@ final class AdaFlow {
         String text = syntax.collapsed(callee);
         if (path == null) {
             if (certain) {
-                out.add(new FlowFact.Call(syn.line, List.of(), null, args, text, true));
+                out.add(new FlowFact.Call<>(syn.line, new CallFact(List.of(), null, args, text, true)));
             }
             return;
         }
         emit(syn, path, text, args, certain, out);
     }
 
-    private void name(Syn syn, List<FlowFact> out) {
+    private void name(Syn syn, List<FlowFact<CallFact>> out) {
         String text = syntax.text(syn.start, syn.end);
         if (NAME.matcher(text).matches()) {
             emit(syn, List.of(text.split("\\.")), text, List.of(), false, out);
         }
     }
 
-    private void emit(Syn syn, List<String> path, String text, List<String> args, boolean certain, List<FlowFact> out) {
+    private void emit(Syn syn, List<String> path, String text, List<String> args, boolean certain, List<FlowFact<CallFact>> out) {
         String first = key(path.getFirst());
         if (path.size() == 1 && localSubprograms.contains(first)) {
             return;
@@ -229,24 +230,24 @@ final class AdaFlow {
         if (instance != null) {
             List<String> resolved = new ArrayList<>(instance);
             resolved.addAll(path.subList(1, path.size()));
-            out.add(new FlowFact.Call(syn.line, resolved, null, args, text, certain));
+            out.add(new FlowFact.Call<>(syn.line, new CallFact(resolved, null, args, text, certain)));
             return;
         }
         if (locals.containsKey(first)) {
             String type = locals.get(first);
             if (path.size() == 1 || type == null) {
                 if (certain) {
-                    out.add(new FlowFact.Call(syn.line, List.of(), null, args, text, true));
+                    out.add(new FlowFact.Call<>(syn.line, new CallFact(List.of(), null, args, text, true)));
                 }
                 return;
             }
-            out.add(new FlowFact.Call(syn.line, path, type, args, text, certain));
+            out.add(new FlowFact.Call<>(syn.line, new CallFact(path, type, args, text, certain)));
             return;
         }
-        out.add(new FlowFact.Call(syn.line, path, null, args, text, certain));
+        out.add(new FlowFact.Call<>(syn.line, new CallFact(path, null, args, text, certain)));
     }
 
-    private void ifBranch(Syn syn, List<FlowFact> out) {
+    private void ifBranch(Syn syn, List<FlowFact<CallFact>> out) {
         TSNode node = syn.node;
         List<Part> parts = new ArrayList<>();
         TSNode condition = null;
@@ -282,40 +283,40 @@ final class AdaFlow {
         if (elseStart >= 0) {
             parts.add(new Part(null, elseStart, elseEnd));
         }
-        List<FlowFact.Arm> arms = new ArrayList<>();
+        List<FlowFact.Arm<CallFact>> arms = new ArrayList<>();
         for (Part part : parts) {
             if (part.condition() == null) {
-                arms.add(new FlowFact.Arm(null, steps(range(syn, part.start(), part.end()))));
+                arms.add(new FlowFact.Arm<>(null, steps(range(syn, part.start(), part.end()))));
             } else {
                 steps(syn.within(part.condition())).forEach(out::add);
-                arms.add(new FlowFact.Arm(syntax.collapsed(part.condition()),
+                arms.add(new FlowFact.Arm<>(syntax.collapsed(part.condition()),
                         part.start() < 0 ? List.of() : steps(range(syn, part.start(), part.end()))));
             }
         }
-        out.add(new FlowFact.Branch(syn.line, null, arms));
+        out.add(new FlowFact.Branch<>(syn.line, null, arms));
     }
 
     private static List<Syn> range(Syn syn, int start, int end) {
         return syn.children.stream().filter(child -> child.start >= start && child.end <= end).toList();
     }
 
-    private void caseBranch(Syn syn, List<FlowFact> out) {
+    private void caseBranch(Syn syn, List<FlowFact<CallFact>> out) {
         TSNode subject = named(syn.node, "expression");
         steps(syn.within(subject)).forEach(out::add);
-        List<FlowFact.Arm> arms = new ArrayList<>();
+        List<FlowFact.Arm<CallFact>> arms = new ArrayList<>();
         for (Syn alternative : syn.children) {
             if (!alternative.kind.equals("alternative")) {
                 continue;
             }
             TSNode choices = named(alternative.node, "discrete_choice_list");
             String label = choices == null ? null : syntax.collapsed(choices);
-            arms.add(new FlowFact.Arm("others".equalsIgnoreCase(label) ? null : label, steps(alternative.outside(choices))));
+            arms.add(new FlowFact.Arm<>("others".equalsIgnoreCase(label) ? null : label, steps(alternative.outside(choices))));
         }
-        out.add(new FlowFact.Branch(syn.line, subject == null ? null : syntax.collapsed(subject), arms));
+        out.add(new FlowFact.Branch<>(syn.line, subject == null ? null : syntax.collapsed(subject), arms));
     }
 
-    private void selectBranch(Syn syn, List<FlowFact> out) {
-        List<FlowFact.Arm> arms = new ArrayList<>();
+    private void selectBranch(Syn syn, List<FlowFact<CallFact>> out) {
+        List<FlowFact.Arm<CallFact>> arms = new ArrayList<>();
         String guard = null;
         for (TSNode alternative : named(syn.node)) {
             if (alternative.getType().equals("guard")) {
@@ -325,9 +326,9 @@ final class AdaFlow {
             }
             String condition = guard != null ? guard : header(alternative);
             guard = null;
-            arms.add(new FlowFact.Arm(condition, steps(syn.within(alternative))));
+            arms.add(new FlowFact.Arm<>(condition, steps(syn.within(alternative))));
         }
-        out.add(new FlowFact.Branch(syn.line, "select", arms));
+        out.add(new FlowFact.Branch<>(syn.line, "select", arms));
     }
 
     private String header(TSNode alternative) {

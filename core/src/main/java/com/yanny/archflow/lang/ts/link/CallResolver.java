@@ -1,7 +1,7 @@
 package com.yanny.archflow.lang.ts.link;
 
 import com.yanny.archflow.lang.ts.facts.FieldFacts;
-import com.yanny.archflow.lang.ts.facts.FlowFact;
+import com.yanny.archflow.lang.ts.facts.CallFact;
 import com.yanny.archflow.lang.ts.facts.FunctionFacts;
 import com.yanny.archflow.lang.ts.facts.Receiver;
 import com.yanny.archflow.lang.ts.facts.TypeRef;
@@ -34,7 +34,7 @@ final class CallResolver {
         this.index = index;
     }
 
-    Target target(FlowFact.Call call, Context context) {
+    Target target(CallFact call, Context context) {
         if (call.name().equals(FunctionFacts.CONSTRUCTOR)) {
             return constructor(call, context);
         }
@@ -69,7 +69,7 @@ final class CallResolver {
         };
     }
 
-    private Target constructor(FlowFact.Call call, Context context) {
+    private Target constructor(CallFact call, Context context) {
         Symbol owner = switch (call.receiver()) {
             case Receiver.Super ignored -> context.type() == null ? null : index.resolve(context.type().facts().superclass(), context.type().scope());
             case Receiver.Typed(TypeRef ref) -> index.resolve(ref, context.scope());

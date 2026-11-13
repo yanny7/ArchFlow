@@ -3,7 +3,8 @@ package com.yanny.archflow.lang.ts.link;
 import com.yanny.archflow.lang.ModelBuilder;
 import com.yanny.archflow.lang.ts.facts.Export;
 import com.yanny.archflow.lang.ts.facts.FieldFacts;
-import com.yanny.archflow.lang.ts.facts.FlowFact;
+import com.yanny.archflow.lang.FlowFact;
+import com.yanny.archflow.lang.ts.facts.CallFact;
 import com.yanny.archflow.lang.ts.facts.FunctionFacts;
 import com.yanny.archflow.lang.ts.facts.Import;
 import com.yanny.archflow.lang.ts.facts.NamespaceFacts;
@@ -20,7 +21,6 @@ import com.yanny.archflow.model.Location;
 import com.yanny.archflow.model.Model;
 import com.yanny.archflow.model.Node;
 import com.yanny.archflow.model.NodeKind;
-import com.yanny.archflow.model.Site;
 import com.yanny.archflow.model.SiteKind;
 import com.yanny.archflow.model.Step;
 
@@ -166,11 +166,7 @@ public final class TsLinker {
     }
 
     private void depend(String from, String to, SiteKind kind, String file, int line, String text) {
-        if (!to.equals(from) && !from.startsWith(to + ".") && !to.startsWith(from + ".")) {
-            Edge edge = new Edge(EdgeKind.DEPENDENCY, from, to);
-            model.edge(edge);
-            model.site(new Site(edge, kind, file, line, text));
-        }
+        model.depend(from, to, kind, file, line, text);
     }
 
     private void imports(Scope module, Set<Edge> dependencies) {
@@ -219,28 +215,14 @@ public final class TsLinker {
         };
     }
 
-    private List<Step> steps(List<FlowFact> facts, CallResolver.Context context, String container, String method) {
-        return facts.stream().map(fact -> step(fact, context, container, method)).toList();
-    }
-
-    private Step step(FlowFact fact, CallResolver.Context context, String container, String method) {
-        return switch (fact) {
-            case FlowFact.Call call -> {
-                CallResolver.Target resolved = resolver.target(call, context);
-                String target = resolved.id();
-                if (target != null) {
-                    model.edge(new Edge(EdgeKind.CALL, method, target));
-                    String owner = target.contains("#") ? target.substring(0, target.indexOf('#')) : target;
-                    depend(container, owner, SiteKind.CALL, context.scope().file(), call.line(), call.text());
-                }
-                yield new Step.Call(call.line(), target, call.text(), resolved.external());
+    private List<Step> steps(List<FlowFact<CallFact>> facts, CallResolver.Context context, String container, String method) {
+        return ModelBuilder.steps(facts, fact -> {
+            CallFact call = fact.call();
+            CallResolver.Target resolved = resolver.target(call, context);
+            if (resolved.id() != null) {
+                model.call(method, container, resolved.id(), context.scope().file(), fact.line(), call.text());
             }
-            case FlowFact.Branch branch -> new Step.Branch(branch.line(), branch.subject(), branch.arms().stream()
-                    .map(arm -> new Step.Arm(arm.condition(), steps(arm.facts(), context, container, method)))
-                    .toList());
-            case FlowFact.Loop loop -> new Step.Loop(loop.line(), loop.header(), steps(loop.facts(), context, container, method));
-            case FlowFact.Return ret -> new Step.Return(ret.line());
-            case FlowFact.Throw thrown -> new Step.Throw(thrown.line(), thrown.text());
-        };
+            return new Step.Call(fact.line(), resolved.id(), call.text(), resolved.external());
+        });
     }
 }

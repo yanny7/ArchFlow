@@ -8,7 +8,8 @@ import com.github.javaparser.ast.expr.*;
 import com.github.javaparser.ast.stmt.*;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
 import com.github.javaparser.ast.type.Type;
-import com.yanny.archflow.lang.java.facts.FlowFact;
+import com.yanny.archflow.lang.FlowFact;
+import com.yanny.archflow.lang.java.facts.CallFact;
 import com.yanny.archflow.lang.java.facts.Implementation;
 import com.yanny.archflow.lang.java.facts.MethodFacts;
 import com.yanny.archflow.lang.java.facts.Receiver;
@@ -21,7 +22,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 final class FlowExtractor {
-    record Extracted(List<FlowFact> flow, List<Implementation> implementations) {
+    record Extracted(List<FlowFact<CallFact>> flow, List<Implementation> implementations) {
     }
 
     private final Map<String, Receiver> locals = new HashMap<>();
@@ -36,14 +37,14 @@ final class FlowExtractor {
 
     static Extracted body(List<Parameter> params, Type returnType, BlockStmt body) {
         FlowExtractor extractor = new FlowExtractor(params, returnType);
-        List<FlowFact> out = new ArrayList<>();
+        List<FlowFact<CallFact>> out = new ArrayList<>();
         extractor.statement(body, out);
         return new Extracted(out, extractor.implementations);
     }
 
     static Extracted initializers(List<Node> parts) {
         FlowExtractor extractor = new FlowExtractor(List.of(), null);
-        List<FlowFact> out = new ArrayList<>();
+        List<FlowFact<CallFact>> out = new ArrayList<>();
         for (Node part : parts) {
             switch (part) {
                 case VariableDeclarator variable -> variable.getInitializer().ifPresent(init -> {
@@ -88,8 +89,8 @@ final class FlowExtractor {
         type.args().forEach(arg -> flatten(arg, out));
     }
 
-    private List<FlowFact> lambdaBody(LambdaExpr lambda) {
-        List<FlowFact> out = new ArrayList<>();
+    private List<FlowFact<CallFact>> lambdaBody(LambdaExpr lambda) {
+        List<FlowFact<CallFact>> out = new ArrayList<>();
         lambda.getParameters().forEach(this::declare);
         inLambda = true;
         statement(lambda.getBody(), out);
@@ -97,7 +98,7 @@ final class FlowExtractor {
         return out;
     }
 
-    private void statement(Statement statement, List<FlowFact> out) {
+    private void statement(Statement statement, List<FlowFact<CallFact>> out) {
         int line = line(statement);
         switch (statement) {
             case BlockStmt block -> block.getStatements().forEach(s -> statement(s, out));
@@ -106,31 +107,31 @@ final class FlowExtractor {
             case SwitchStmt switchStmt -> switchBranch(line, switchStmt.getSelector(), switchStmt.getEntries(), out);
             case ForStmt loop -> {
                 loop.getInitialization().forEach(e -> expression(e, out));
-                List<FlowFact> body = new ArrayList<>();
+                List<FlowFact<CallFact>> body = new ArrayList<>();
                 loop.getCompare().ifPresent(e -> expression(e, body));
                 statement(loop.getBody(), body);
                 loop.getUpdate().forEach(e -> expression(e, body));
                 String header = "for (" + join(loop.getInitialization()) + "; "
                         + loop.getCompare().map(FlowExtractor::text).orElse("") + "; " + join(loop.getUpdate()) + ")";
-                out.add(new FlowFact.Loop(line, header, body));
+                out.add(new FlowFact.Loop<>(line, header, body));
             }
             case ForEachStmt loop -> {
                 expression(loop.getIterable(), out);
                 VariableDeclarator variable = loop.getVariable().getVariables().get(0);
                 declare(variable.getNameAsString(), variable.getType(), new Receiver.Element(receiver(loop.getIterable())));
-                out.add(new FlowFact.Loop(line, "for (" + text(loop.getVariable()) + " : " + text(loop.getIterable()) + ")",
+                out.add(new FlowFact.Loop<>(line, "for (" + text(loop.getVariable()) + " : " + text(loop.getIterable()) + ")",
                         statements(loop.getBody())));
             }
             case WhileStmt loop -> {
-                List<FlowFact> body = new ArrayList<>();
+                List<FlowFact<CallFact>> body = new ArrayList<>();
                 expression(loop.getCondition(), body);
                 statement(loop.getBody(), body);
-                out.add(new FlowFact.Loop(line, "while (" + text(loop.getCondition()) + ")", body));
+                out.add(new FlowFact.Loop<>(line, "while (" + text(loop.getCondition()) + ")", body));
             }
             case DoStmt loop -> {
-                List<FlowFact> body = statements(loop.getBody());
+                List<FlowFact<CallFact>> body = statements(loop.getBody());
                 expression(loop.getCondition(), body);
-                out.add(new FlowFact.Loop(line, "do while (" + text(loop.getCondition()) + ")", body));
+                out.add(new FlowFact.Loop<>(line, "do while (" + text(loop.getCondition()) + ")", body));
             }
             case TryStmt tryStmt -> {
                 tryStmt.getResources().forEach(e -> expression(e, out));
@@ -138,7 +139,7 @@ final class FlowExtractor {
                 for (CatchClause clause : tryStmt.getCatchClauses()) {
                     declare(clause.getParameter());
                     String condition = "catch (" + text(clause.getParameter()) + ")";
-                    out.add(new FlowFact.Branch(line(clause), null, List.of(new FlowFact.Arm(condition, statements(clause.getBody())))));
+                    out.add(new FlowFact.Branch<>(line(clause), null, List.of(new FlowFact.Arm<>(condition, statements(clause.getBody())))));
                 }
                 tryStmt.getFinallyBlock().ifPresent(b -> statement(b, out));
             }
@@ -148,7 +149,7 @@ final class FlowExtractor {
                 }
                 returnStmt.getExpression().ifPresent(e -> expression(e, out));
                 if (!inLambda) {
-                    out.add(new FlowFact.Return(line));
+                    out.add(new FlowFact.Return<>(line));
                 }
             }
             case ThrowStmt throwStmt -> {
@@ -157,13 +158,13 @@ final class FlowExtractor {
                 } else {
                     expression(throwStmt.getExpression(), out);
                 }
-                out.add(new FlowFact.Throw(line, compact(throwStmt.getExpression())));
+                out.add(new FlowFact.Throw<>(line, compact(throwStmt.getExpression())));
             }
             case ExplicitConstructorInvocationStmt invocation -> {
                 invocation.getArguments().forEach(e -> expression(e, out));
                 Receiver receiver = invocation.isThis() ? new Receiver.This() : new Receiver.Super();
                 String text = invocation.isThis() ? "this()" : "super()";
-                out.add(new FlowFact.Call(line, receiver, MethodFacts.CONSTRUCTOR, receivers(invocation.getArguments()), text));
+                out.add(new FlowFact.Call<>(line, new CallFact(receiver, MethodFacts.CONSTRUCTOR, receivers(invocation.getArguments()), text)));
             }
             case LabeledStmt labeled -> statement(labeled.getStatement(), out);
             case SynchronizedStmt synchronizedStmt -> {
@@ -178,40 +179,40 @@ final class FlowExtractor {
         }
     }
 
-    private List<FlowFact> statements(Statement statement) {
-        List<FlowFact> out = new ArrayList<>();
+    private List<FlowFact<CallFact>> statements(Statement statement) {
+        List<FlowFact<CallFact>> out = new ArrayList<>();
         statement(statement, out);
         return out;
     }
 
-    private void ifChain(IfStmt ifStmt, List<FlowFact> out) {
+    private void ifChain(IfStmt ifStmt, List<FlowFact<CallFact>> out) {
         expression(ifStmt.getCondition(), out);
-        List<FlowFact.Arm> arms = new ArrayList<>();
+        List<FlowFact.Arm<CallFact>> arms = new ArrayList<>();
         IfStmt current = ifStmt;
         while (true) {
-            arms.add(new FlowFact.Arm(text(current.getCondition()), statements(current.getThenStmt())));
+            arms.add(new FlowFact.Arm<>(text(current.getCondition()), statements(current.getThenStmt())));
             Statement otherwise = current.getElseStmt().orElse(null);
             if (otherwise instanceof IfStmt next && expressions(next.getCondition()).isEmpty()) {
                 current = next;
             } else {
                 if (otherwise != null) {
-                    arms.add(new FlowFact.Arm(null, statements(otherwise)));
+                    arms.add(new FlowFact.Arm<>(null, statements(otherwise)));
                 }
                 break;
             }
         }
-        out.add(new FlowFact.Branch(line(ifStmt), null, arms));
+        out.add(new FlowFact.Branch<>(line(ifStmt), null, arms));
     }
 
-    private void switchBranch(int line, Expression selector, List<SwitchEntry> entries, List<FlowFact> out) {
+    private void switchBranch(int line, Expression selector, List<SwitchEntry> entries, List<FlowFact<CallFact>> out) {
         expression(selector, out);
-        List<FlowFact.Arm> arms = new ArrayList<>();
+        List<FlowFact.Arm<CallFact>> arms = new ArrayList<>();
         for (SwitchEntry entry : entries) {
-            List<FlowFact> facts = new ArrayList<>();
+            List<FlowFact<CallFact>> facts = new ArrayList<>();
             entry.getStatements().forEach(s -> statement(s, facts));
-            arms.add(new FlowFact.Arm(caseLabel(entry), facts));
+            arms.add(new FlowFact.Arm<>(caseLabel(entry), facts));
         }
-        out.add(new FlowFact.Branch(line, text(selector), arms));
+        out.add(new FlowFact.Branch<>(line, text(selector), arms));
     }
 
     private static String caseLabel(SwitchEntry entry) {
@@ -221,26 +222,26 @@ final class FlowExtractor {
         return join(entry.getLabels()) + entry.getGuard().map(g -> " when " + text(g)).orElse("");
     }
 
-    private List<FlowFact> expressions(Expression expression) {
-        List<FlowFact> out = new ArrayList<>();
+    private List<FlowFact<CallFact>> expressions(Expression expression) {
+        List<FlowFact<CallFact>> out = new ArrayList<>();
         expression(expression, out);
         return out;
     }
 
-    private void expression(Expression expression, List<FlowFact> out) {
+    private void expression(Expression expression, List<FlowFact<CallFact>> out) {
         int line = line(expression);
         switch (expression) {
             case MethodCallExpr call -> {
                 call.getScope().ifPresent(e -> expression(e, out));
                 call.getArguments().forEach(e -> expression(e, out));
                 Receiver receiver = call.getScope().map(this::receiver).orElse(new Receiver.Implicit());
-                out.add(new FlowFact.Call(line, receiver, call.getNameAsString(), receivers(call.getArguments()), compact(call)));
+                out.add(new FlowFact.Call<>(line, new CallFact(receiver, call.getNameAsString(), receivers(call.getArguments()), compact(call))));
             }
             case ObjectCreationExpr creation -> {
                 creation.getScope().ifPresent(e -> expression(e, out));
                 creation.getArguments().forEach(e -> expression(e, out));
                 Receiver receiver = new Receiver.Typed(JavaExtractor.ref(creation.getType()));
-                out.add(new FlowFact.Call(line, receiver, MethodFacts.CONSTRUCTOR, receivers(creation.getArguments()), compact(creation)));
+                out.add(new FlowFact.Call<>(line, new CallFact(receiver, MethodFacts.CONSTRUCTOR, receivers(creation.getArguments()), compact(creation))));
             }
             case MethodReferenceExpr reference -> {
                 if (!(reference.getScope() instanceof TypeExpr)) {
@@ -257,11 +258,11 @@ final class FlowExtractor {
             }
             case ConditionalExpr conditional -> {
                 expression(conditional.getCondition(), out);
-                List<FlowFact> then = expressions(conditional.getThenExpr());
-                List<FlowFact> otherwise = expressions(conditional.getElseExpr());
+                List<FlowFact<CallFact>> then = expressions(conditional.getThenExpr());
+                List<FlowFact<CallFact>> otherwise = expressions(conditional.getElseExpr());
                 if (!then.isEmpty() || !otherwise.isEmpty()) {
-                    out.add(new FlowFact.Branch(line, null, List.of(
-                            new FlowFact.Arm(text(conditional.getCondition()), then), new FlowFact.Arm(null, otherwise))));
+                    out.add(new FlowFact.Branch<>(line, null, List.of(
+                            new FlowFact.Arm<>(text(conditional.getCondition()), then), new FlowFact.Arm<>(null, otherwise))));
                 }
             }
             case SwitchExpr switchExpr -> switchBranch(line, switchExpr.getSelector(), switchExpr.getEntries(), out);
@@ -278,7 +279,7 @@ final class FlowExtractor {
         }
     }
 
-    private FlowFact.Call referenceCall(MethodReferenceExpr reference) {
+    private FlowFact.Call<CallFact> referenceCall(MethodReferenceExpr reference) {
         Receiver receiver;
         if (reference.getScope() instanceof TypeExpr type) {
             receiver = type.getType() instanceof ClassOrInterfaceType named && named.getTypeArguments().isEmpty()
@@ -288,10 +289,10 @@ final class FlowExtractor {
             receiver = receiver(reference.getScope());
         }
         String name = reference.getIdentifier().equals("new") ? MethodFacts.CONSTRUCTOR : reference.getIdentifier();
-        return FlowFact.Call.anyArgs(line(reference), receiver, name, compact(reference));
+        return new FlowFact.Call<>(line(reference), CallFact.anyArgs(receiver, name, compact(reference)));
     }
 
-    private void children(Node node, List<FlowFact> out) {
+    private void children(Node node, List<FlowFact<CallFact>> out) {
         for (Node child : node.getChildNodes()) {
             switch (child) {
                 case Expression expression -> expression(expression, out);

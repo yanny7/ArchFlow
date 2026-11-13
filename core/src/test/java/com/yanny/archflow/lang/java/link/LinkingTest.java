@@ -117,7 +117,6 @@ class LinkingTest {
                 dependency app.Walker -> core.handlers.Echo
                 dependency app.Walker -> util.Strings
                 dependency core.Base -> core.Context
-                dependency core.Context -> core.Context.Registry
                 dependency core.Context -> core.Handler
                 dependency core.Context.Entry -> core.Handler
                 dependency core.Context.Registry -> core.Context.Entry

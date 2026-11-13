@@ -25,7 +25,6 @@ import com.github.javaparser.ast.type.Type;
 import com.github.javaparser.ast.type.UnionType;
 import com.github.javaparser.ast.type.WildcardType;
 import com.yanny.archflow.lang.java.facts.FieldFacts;
-import com.yanny.archflow.lang.java.facts.FlowFact;
 import com.yanny.archflow.lang.java.facts.FileFacts;
 import com.yanny.archflow.lang.java.facts.Import;
 import com.yanny.archflow.lang.java.facts.MethodFacts;

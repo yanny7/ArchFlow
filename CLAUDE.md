@@ -65,9 +65,12 @@ IntelliJ plugin.
 - **Layers in `core`** (`com.yanny.archflow`):
   - `model` knows no source language and no git: nodes, edges, flows, sites, `FlowText`, `FlowChart`, `ModelDump`.
   - `lang`: a `Language` is an extractor and a linker for the file name suffixes it reads (`suffixes()`, which may
-    name a whole file such as `package.json`); `Languages` lists them and `ModelBuilder` collects what a linker makes. Each language has its own facts and name resolution; the model is
-    the only thing they share. `ModelSource` links each language's files alone and merges the models
-    (`Model.merge`); a call between languages stays external.
+    name a whole file such as `package.json`); `Languages` lists them and `ModelBuilder` collects what a linker makes.
+    Each language has its own facts and name resolution; they share the flow facts (`FlowFact<C>`, where only the
+    call `C` is the language's own `CallFact`), their conversion to steps (`ModelBuilder.steps`) and how calls and
+    dependencies become edges and sites (`ModelBuilder.call`, `depend`: a dependency between a node and a node inside
+    it is left out). `ModelSource` links each language's files alone and merges the models (`Model.merge`); a call
+    between languages stays external.
   - `lang.java.extract` and `lang.java.facts`: the extractor (JavaParser) turns one file into syntax facts. Facts
     hold names as written, never resolved targets, because a target depends on other files.
   - `lang.java.link`: the linker turns the facts of a source set into a model (`TypeIndex`, `CallResolver`,
@@ -107,7 +110,7 @@ IntelliJ plugin.
     a function, also inside a call (`memo(() => …)`), is a method. A nested function is part of the flow around it
     and a call of it is no step. A JSX element of a component (capitalised or `A.B`) is a call: of a function, or of
     a class's `render()`. A call through an interface targets its method; `new` of a class without a constructor
-    targets the class. A dependency between a node and its own container is left out.
+    targets the class.
   - Ada: a package (spec, body and subunits together) or a library subprogram is a module whose id is its name as
     declared (`Shapes.Circles`); a child or nested package is a module inside its parent. A tagged type, interface,
     task or protected type (or single task or protected object) is a type. A subprogram whose first parameter is of a

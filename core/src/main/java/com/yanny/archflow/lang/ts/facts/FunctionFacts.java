@@ -1,12 +1,13 @@
 package com.yanny.archflow.lang.ts.facts;
 
+import com.yanny.archflow.lang.FlowFact;
 import com.yanny.archflow.model.Location;
 
 import java.io.Serializable;
 import java.util.List;
 
 public record FunctionFacts(String name, List<Param> params, TypeRef returnType, Location location, boolean declared,
-                            List<FlowFact> body) implements Serializable {
+                            List<FlowFact<CallFact>> body) implements Serializable {
     public static final String CONSTRUCTOR = "constructor";
     public static final String STATIC_INIT = "<clinit>";
     public static final String INSTANCE_INIT = "<instance-init>";
