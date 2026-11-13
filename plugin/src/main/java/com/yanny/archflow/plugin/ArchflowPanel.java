@@ -169,7 +169,7 @@ final class ArchflowPanel extends JPanel implements Disposable {
             public void after(List<? extends VFileEvent> events) {
                 String base = project.getBasePath();
                 boolean sources = events.stream()
-                        .anyMatch(event -> (Languages.EXTENSIONS.stream().anyMatch(event.getPath()::endsWith) || event.getPath().endsWith(".gpr")) && base != null && event.getPath().startsWith(base));
+                        .anyMatch(event -> (Languages.SUFFIXES.stream().anyMatch(event.getPath()::endsWith) || event.getPath().endsWith(".gpr")) && base != null && event.getPath().startsWith(base));
                 if (to.getSelectedItem() == WORKING_COPY && sources) {
                     refresh.cancelAllRequests();
                     refresh.addRequest(ArchflowPanel.this::rebuild, REFRESH_DELAY_MS);

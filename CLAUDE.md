@@ -64,8 +64,8 @@ IntelliJ plugin.
   except `plugin` runs without IntelliJ.
 - **Layers in `core`** (`com.yanny.archflow`):
   - `model` knows no source language and no git: nodes, edges, flows, sites, `FlowText`, `FlowChart`, `ModelDump`.
-  - `lang`: a `Language` is an extractor and a linker for its file extensions; `Languages` lists them and
-    `ModelBuilder` collects what a linker makes. Each language has its own facts and name resolution; the model is
+  - `lang`: a `Language` is an extractor and a linker for the file name suffixes it reads (`suffixes()`, which may
+    name a whole file such as `package.json`); `Languages` lists them and `ModelBuilder` collects what a linker makes. Each language has its own facts and name resolution; the model is
     the only thing they share. `ModelSource` links each language's files alone and merges the models
     (`Model.merge`); a call between languages stays external.
   - `lang.java.extract` and `lang.java.facts`: the extractor (JavaParser) turns one file into syntax facts. Facts

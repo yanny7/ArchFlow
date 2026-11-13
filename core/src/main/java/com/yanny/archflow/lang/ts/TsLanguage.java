@@ -17,7 +17,7 @@ public final class TsLanguage implements Language<TsFacts> {
     private final TsExtractor extractor = new TsExtractor();
 
     @Override
-    public List<String> extensions() {
+    public List<String> suffixes() {
         return List.of(".ts", ".tsx", ".js", ".jsx", ".mjs", TsExtractor.PACKAGE_JSON);
     }
 

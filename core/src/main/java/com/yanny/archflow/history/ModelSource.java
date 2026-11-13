@@ -28,7 +28,7 @@ public final class ModelSource {
     public static final int FORMAT = 7;
 
     private interface Lister {
-        List<SourceFile> list(List<String> paths, List<String> extensions) throws IOException;
+        List<SourceFile> list(List<String> paths, List<String> suffixes) throws IOException;
     }
 
     private interface Reader {
@@ -70,7 +70,7 @@ public final class ModelSource {
             model = ModelJson.read(Files.readString(cached));
         } else {
             progress.report("Reading sources", 0, 0);
-            model = facts.link(files((paths, extensions) -> git.commitSources(commit, paths, extensions), path -> git.findFile(commit, path)),
+            model = facts.link(files((paths, suffixes) -> git.commitSources(commit, paths, suffixes), path -> git.findFile(commit, path)),
                     progress);
             if (cached != null) {
                 write(cached, ModelJson.write(model));
@@ -91,7 +91,7 @@ public final class ModelSource {
 
     private List<SourceFile> files(Lister lister, Reader reader) throws IOException {
         if (sources.project() == null) {
-            return lister.list(sources.paths(), Languages.EXTENSIONS);
+            return lister.list(sources.paths(), Languages.SUFFIXES);
         }
         GprProject project;
         try {
@@ -105,11 +105,11 @@ public final class ModelSource {
         } catch (GprException e) {
             throw new IOException(e.getMessage(), e);
         }
-        List<SourceFile> files = new ArrayList<>(lister.list(project.directories(), AdaLanguage.EXTENSIONS).stream()
+        List<SourceFile> files = new ArrayList<>(lister.list(project.directories(), AdaLanguage.SUFFIXES).stream()
                 .filter(file -> project.contains(file.path()))
                 .toList());
         if (!sources.paths().isEmpty()) {
-            List<String> others = Languages.EXTENSIONS.stream().filter(extension -> !AdaLanguage.EXTENSIONS.contains(extension)).toList();
+            List<String> others = Languages.SUFFIXES.stream().filter(suffix -> !AdaLanguage.SUFFIXES.contains(suffix)).toList();
             files.addAll(lister.list(sources.paths(), others));
         }
         return files;

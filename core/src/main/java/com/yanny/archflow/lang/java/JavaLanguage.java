@@ -13,7 +13,7 @@ public final class JavaLanguage implements Language<FileFacts> {
     private final JavaExtractor extractor = new JavaExtractor();
 
     @Override
-    public List<String> extensions() {
+    public List<String> suffixes() {
         return List.of(".java");
     }
 

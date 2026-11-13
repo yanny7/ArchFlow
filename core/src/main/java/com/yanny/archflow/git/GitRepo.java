@@ -112,12 +112,12 @@ public final class GitRepo implements AutoCloseable {
         }
     }
 
-    public List<SourceFile> commitSources(String commit, List<String> paths, List<String> extensions) throws IOException {
+    public List<SourceFile> commitSources(String commit, List<String> paths, List<String> suffixes) throws IOException {
         List<SourceFile> files = new ArrayList<>();
         try (RevWalk walk = new RevWalk(repository); TreeWalk tree = new TreeWalk(repository)) {
             tree.addTree(walk.parseCommit(ObjectId.fromString(commit)).getTree());
             tree.setRecursive(true);
-            tree.setFilter(filter(paths, extensions));
+            tree.setFilter(filter(paths, suffixes));
             while (tree.next()) {
                 ObjectId blob = tree.getObjectId(0);
                 files.add(new SourceFile(tree.getPathString(), blob.name(), () -> read(blob)));
@@ -126,13 +126,13 @@ public final class GitRepo implements AutoCloseable {
         return files;
     }
 
-    public List<SourceFile> workingCopySources(List<String> paths, List<String> extensions) throws IOException {
+    public List<SourceFile> workingCopySources(List<String> paths, List<String> suffixes) throws IOException {
         Path root = repository.getWorkTree().toPath();
         List<SourceFile> files = new ArrayList<>();
         try (TreeWalk tree = new TreeWalk(repository)) {
             tree.addTree(new FileTreeIterator(repository));
             tree.setRecursive(true);
-            tree.setFilter(filter(paths, extensions));
+            tree.setFilter(filter(paths, suffixes));
             while (tree.next()) {
                 WorkingTreeIterator entry = tree.getTree(0, WorkingTreeIterator.class);
                 if (!entry.isEntryIgnored()) {
@@ -144,9 +144,9 @@ public final class GitRepo implements AutoCloseable {
         return files;
     }
 
-    private static TreeFilter filter(List<String> paths, List<String> extensions) {
-        List<TreeFilter> suffixes = extensions.stream().<TreeFilter>map(PathSuffixFilter::create).toList();
-        TreeFilter sources = suffixes.size() == 1 ? suffixes.getFirst() : OrTreeFilter.create(suffixes);
+    private static TreeFilter filter(List<String> paths, List<String> suffixes) {
+        List<TreeFilter> filters = suffixes.stream().<TreeFilter>map(PathSuffixFilter::create).toList();
+        TreeFilter sources = filters.size() == 1 ? filters.getFirst() : OrTreeFilter.create(filters);
         return paths.isEmpty() ? sources : AndTreeFilter.create(PathFilterGroup.createFromStrings(paths), sources);
     }
 

@@ -5,7 +5,7 @@ import com.yanny.archflow.model.Model;
 import java.util.List;
 
 public interface Language<F> {
-    List<String> extensions();
+    List<String> suffixes();
 
     F extract(String path, String text);
 
@@ -14,6 +14,6 @@ public interface Language<F> {
     boolean isTest(String path);
 
     default boolean accepts(String path) {
-        return extensions().stream().anyMatch(path::endsWith);
+        return suffixes().stream().anyMatch(path::endsWith);
     }
 }

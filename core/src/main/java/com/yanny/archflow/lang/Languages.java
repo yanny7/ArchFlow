@@ -8,7 +8,7 @@ import java.util.List;
 
 public final class Languages {
     private static final List<Language<?>> SHARED = all();
-    public static final List<String> EXTENSIONS = SHARED.stream().flatMap(language -> language.extensions().stream()).toList();
+    public static final List<String> SUFFIXES = SHARED.stream().flatMap(language -> language.suffixes().stream()).toList();
 
     private Languages() {
     }

@@ -11,14 +11,14 @@ import java.util.Locale;
 import java.util.Set;
 
 public final class AdaLanguage implements Language<AdaFacts> {
-    public static final List<String> EXTENSIONS = List.of(".ads", ".adb");
+    public static final List<String> SUFFIXES = List.of(".ads", ".adb");
     private static final Set<String> TEST_DIRECTORIES = Set.of("test", "tests", "testsuite");
 
     private final AdaExtractor extractor = new AdaExtractor();
 
     @Override
-    public List<String> extensions() {
-        return EXTENSIONS;
+    public List<String> suffixes() {
+        return SUFFIXES;
     }
 
     @Override
