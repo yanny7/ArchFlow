@@ -6,6 +6,7 @@ import com.intellij.openapi.components.Service;
 import com.intellij.openapi.project.Project;
 import com.yanny.archflow.git.GitRepo;
 import com.yanny.archflow.history.ModelSource;
+import com.yanny.archflow.history.Sources;
 import com.yanny.archflow.model.Model;
 import com.yanny.archflow.present.ViewerData;
 import com.yanny.archflow.view.ViewOptions;
@@ -16,14 +17,14 @@ import java.util.List;
 
 @Service(Service.Level.PROJECT)
 public final class ArchflowService implements Disposable {
-    public record Selection(String from, String to, boolean single, List<String> paths, int minLines) {
+    public record Selection(String from, String to, boolean single, Sources sources, int minLines) {
     }
 
     private final Project project;
     private final Object gitLock = new Object();
     private GitRepo git;
     private ModelSource source;
-    private List<String> sourcePaths;
+    private Sources sources;
 
     public ArchflowService(Project project) {
         this.project = project;
@@ -64,7 +65,7 @@ public final class ArchflowService implements Disposable {
     }
 
     public synchronized String viewerData(Selection selection) throws IOException {
-        ModelSource models = source(selection.paths());
+        ModelSource models = source(selection.sources());
         String afterCommit = selection.to() == null ? null : git().resolve(selection.to());
         Model after = afterCommit == null ? models.workingCopy() : models.commit(afterCommit);
         String beforeCommit = before(selection, afterCommit);
@@ -86,10 +87,10 @@ public final class ArchflowService implements Disposable {
         return commit.substring(0, 9);
     }
 
-    private ModelSource source(List<String> paths) throws IOException {
-        if (source == null || !paths.equals(sourcePaths)) {
-            source = new ModelSource(git(), paths, Path.of(PathManager.getSystemPath(), "archflow"));
-            sourcePaths = List.copyOf(paths);
+    private ModelSource source(Sources sources) throws IOException {
+        if (source == null || !sources.equals(this.sources)) {
+            source = new ModelSource(git(), sources, Path.of(PathManager.getSystemPath(), "archflow"));
+            this.sources = sources;
         }
         return source;
     }

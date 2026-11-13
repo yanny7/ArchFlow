@@ -1,5 +1,6 @@
 package com.yanny.archflow.lang;
 
+import com.yanny.archflow.lang.ada.AdaLanguage;
 import com.yanny.archflow.lang.java.JavaLanguage;
 import com.yanny.archflow.lang.ts.TsLanguage;
 
@@ -13,7 +14,7 @@ public final class Languages {
     }
 
     public static List<Language<?>> all() {
-        return List.of(new JavaLanguage(), new TsLanguage());
+        return List.of(new JavaLanguage(), new TsLanguage(), new AdaLanguage());
     }
 
     public static boolean isTest(String path) {

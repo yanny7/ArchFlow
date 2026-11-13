@@ -1,4 +1,4 @@
-package com.yanny.archflow.lang.ts.extract;
+package com.yanny.archflow.lang.treesitter;
 
 import org.treesitter.TSLanguage;
 import org.treesitter.TSQuery;
@@ -6,13 +6,13 @@ import org.treesitter.TSQuery;
 import java.util.HashMap;
 import java.util.Map;
 
-final class Grammar {
-    final TSLanguage language;
-    final TSQuery query;
+public final class Grammar {
+    public final TSLanguage language;
+    public final TSQuery query;
     final String[] captures;
     private final Map<String, Integer> fields = new HashMap<>();
 
-    Grammar(TSLanguage language, String query) {
+    public Grammar(TSLanguage language, String query) {
         this.language = language;
         this.query = new TSQuery(language, query);
         captures = new String[this.query.getCaptureCount()];

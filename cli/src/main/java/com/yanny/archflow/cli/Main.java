@@ -6,6 +6,7 @@ import com.yanny.archflow.git.GitRepo;
 import com.yanny.archflow.history.ArchitectureLog;
 import com.yanny.archflow.history.LogEntry;
 import com.yanny.archflow.history.ModelSource;
+import com.yanny.archflow.history.Sources;
 import com.yanny.archflow.json.ModelJson;
 import com.yanny.archflow.model.Model;
 import com.yanny.archflow.model.ModelDump;
@@ -36,7 +37,7 @@ public final class Main {
         }
         long start = System.nanoTime();
         try (GitRepo git = new GitRepo(options.repo())) {
-            ModelSource source = new ModelSource(git, options.paths(), options.cache());
+            ModelSource source = new ModelSource(git, new Sources(options.paths(), options.project(), options.scenario()), options.cache());
             List<String> revisions = options.revisions();
             switch (options.command()) {
                 case "model" -> model(options, git, source, revisions, out);

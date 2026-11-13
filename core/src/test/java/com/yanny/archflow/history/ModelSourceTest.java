@@ -9,6 +9,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -45,6 +46,40 @@ class ModelSourceTest {
                 assertEquals(List.of(new GitRepo.CommitInfo(second, "second"), new GitRepo.CommitInfo(first, "first")),
                         git.history("main", "", 0, 10));
                 assertEquals("package a;\nclass A {\n}\n", git.fileAt(first, "src/a/A.java"));
+            }
+        }
+    }
+
+    @Test
+    void anAdaProjectReadsTheSourcesOfItsScenarioAndOtherLanguagesOnlyUnderPaths() throws Exception {
+        try (TestRepo repo = new TestRepo(dir.resolve("repo"))) {
+            String commit = repo.write("app.gpr", """
+                            project App is
+                               Target := external ("TARGET", "win");
+                               for Source_Dirs use ("src", "src/" & Target);
+                            end App;
+                            """)
+                    .write("src/io.ads", "package IO is\n   procedure Put;\nend IO;\n")
+                    .write("src/win/io.adb", "package body IO is\n   procedure Put is\n   begin\n      Win;\n   end Put;\nend IO;\n")
+                    .write("src/linux/io.adb", "package body IO is\n   procedure Put is\n   begin\n      Linux;\n   end Put;\nend IO;\n")
+                    .write("web/a.ts", "export function a() {}\n")
+                    .write("tools/Tool.java", "package tools;\nclass Tool {\n}\n")
+                    .commit("first");
+
+            try (GitRepo git = new GitRepo(repo.dir())) {
+                ModelSource linux = new ModelSource(git, new Sources(List.of("web"), "app.gpr", Map.of("TARGET", "linux")), null);
+
+                assertEquals("""
+                        module IO src/linux/io.adb:1-6
+                          method Put() 2-5
+                            4 call external Linux
+                        package web
+                          module a.ts web/a.ts:1-1
+                            method a() 1-1""", dump(linux.commit(commit)));
+                assertEquals("""
+                        module IO src/win/io.adb:1-6
+                          method Put() 2-5
+                            4 call external Win""", dump(new ModelSource(git, new Sources(List.of(), "app.gpr", Map.of()), null).workingCopy()));
             }
         }
     }

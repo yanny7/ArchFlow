@@ -7,6 +7,7 @@ dependencies {
     implementation libs.javaparser
     implementation libs.jgit
     implementation libs.treesitter
+    implementation libs.treesitter.ada
     implementation libs.treesitter.tsx
     implementation libs.treesitter.typescript
 

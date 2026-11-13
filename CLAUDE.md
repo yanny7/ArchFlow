@@ -1,7 +1,7 @@
 # Archflow
 
-Archflow shows the architecture of a Java, TypeScript or JavaScript codebase as one interactive graph with levels, and
-how that architecture changed between two commits. It is a core library, a command line, a web viewer and an
+Archflow shows the architecture of a Java, TypeScript, JavaScript or Ada codebase as one interactive graph with
+levels, and how that architecture changed between two commits. It is a core library, a command line, a web viewer and an
 IntelliJ plugin.
 
 ## Commands
@@ -20,8 +20,8 @@ IntelliJ plugin.
 
 - Java 25 for every module; IntelliJ IDEA 2026.3 (build 263) is the IDE target and the plugin's `since-build`.
 - Gradle 9 wrapper, multi-module, Groovy DSL; the IntelliJ Platform Gradle Plugin 2.x builds `plugin`.
-- JavaParser (Java extraction), tree-sitter-ng with the TypeScript and TSX grammars (TypeScript and JavaScript
-  extraction), JGit (git), Gson (JSON), JUnit (tests), pinned in `gradle/libs.versions.toml`.
+- JavaParser (Java extraction), tree-sitter-ng with the TypeScript, TSX and Ada grammars (TypeScript, JavaScript and
+  Ada extraction), JGit (git), Gson (JSON), JUnit (tests), pinned in `gradle/libs.versions.toml`.
 - tree-sitter-ng loads native libraries from its jars (Windows x64, Linux and macOS on x64 and arm64) through JNI;
   the tests and the CLI run with `--enable-native-access=ALL-UNNAMED`.
 - Cytoscape.js, ELK (elkjs) and cytoscape-elk are vendored in `viewer/src/main/resources/.../lib`, so the plugin works
@@ -42,7 +42,11 @@ IntelliJ plugin.
   There is no classpath and no compilation. Of several overloads, a call takes the first whose parameters accept the
   argument types it knows. In TypeScript, imports resolve relative paths, workspace packages (the `name` and entry of a
   `package.json`), re-exports and `export =`; a local is typed by its annotation, by `new`, `as` or by the declared
-  return type of a source function.
+  return type of a source function. In Ada, a name is looked up in the declarations of its package and its parents,
+  then in the packages its `use` clauses name, then among library units; a generic instance stands for its generic,
+  a renaming for what it renames, and `Obj.Op` for a primitive operation of `Obj`'s type (also through components,
+  discriminants and access types). Overloads are chosen by argument count, then by the types of arguments that are
+  typed locals.
 - **Unknown is a value, not a failure.** A call that cannot be resolved stays in the model as unresolved, and a call
   into code outside the source set stays as external. Extraction of the rest goes on.
 - **One extractor for every commit.** The working copy and the history go through the same code.
@@ -70,17 +74,27 @@ IntelliJ plugin.
     `Linker`).
   - `lang.ts.extract`: tree-sitter parses `.ts` with the TypeScript grammar and `.tsx`, `.js`, `.jsx`, `.mjs` with the
     TSX grammar. One query captures every node the extractor reads; the captures nest by their byte ranges into a
-    small tree (`Syntax`) that is walked in Java, because each JNI call on a node costs about 2 µs. `package.json`
+    small tree (`CaptureTree`) that is walked in Java, because each JNI call on a node costs about 2 µs. `package.json`
     files are facts too (their `name` and entry).
   - `lang.ts.link`: `TsIndex` (modules, workspace packages, scopes, exports, hierarchy), `CallResolver`, `TsLinker`.
+  - `lang.treesitter`: what TypeScript and Ada share, the `Grammar` (language, query, field ids) and the
+    `CaptureTree`.
+  - `lang.ada.extract` (`AdaExtractor`, `AdaReader` for declarations, `AdaFlow` for bodies) and `lang.ada.link`
+    (`AdaIndex`: regions of packages merged from spec, body and subunits, types, overloads, lookup; `AdaLinker`).
+    tree-sitter-ada makes each `with` and `use` clause its own compilation unit; they belong to the next unit.
+  - `lang.ada.gpr`: a parser and evaluator of GNAT project files (`with`, `extends`, typed and untyped variables,
+    `external`, `case`, `&`, `Project'Project_Dir`, `Source_Dirs` with `/**`, `Source_Files`,
+    `Excluded_Source_Files`; packages are skipped). `ModelSource` takes `Sources` (paths, project, scenario): with a
+    project, Ada sources come from its source directories and other languages only from the paths.
   - `view` and `diff` work on models only. `json` serialises a model. `git` reads sources through JGit. `history`
     caches facts and models and builds the architecture log. `present` turns models into the viewer's JSON
     (`ViewerData`).
 - **Model.**
   - Nodes: package, module, type and method, each with its parent and source location; a method also has its number
     of lines. A package is only a namespace; a module is a unit that is not a class but holds methods, types and
-    dependencies (an Ada package, a TypeScript file) and may nest. Java makes no modules. Field initializers and initializer blocks are the methods `<clinit>` (static) and `<instance-init>`; a
-    record's component accessors are methods even when not written.
+    dependencies (an Ada package, a TypeScript file) and may nest. Java makes no modules. Field initializers and
+    initializer blocks are the methods `<clinit>` (static) and `<instance-init>`; a record's component accessors are
+    methods even when not written.
   - Edges: call, dependency, and override from a method to each method it overrides or implements. A call through an
     interface or a superclass targets the declared method; views carry it on to the overriding methods.
   - TypeScript: a directory is a package (`src/app`), a file a module with its path as id (`src/app/view.tsx`), a
@@ -91,6 +105,18 @@ IntelliJ plugin.
     and a call of it is no step. A JSX element of a component (capitalised or `A.B`) is a call: of a function, or of
     a class's `render()`. A call through an interface targets its method; `new` of a class without a constructor
     targets the class. A dependency between a node and its own container is left out.
+  - Ada: a package (spec, body and subunits together) or a library subprogram is a module whose id is its name as
+    declared (`Shapes.Circles`); a child or nested package is a module inside its parent. A tagged type, interface,
+    task or protected type (or single task or protected object) is a type. A subprogram whose first parameter is of a
+    tagged type of the same package is a method of that type, an entry or protected operation a method of its task
+    or protected type, any other subprogram a method of the package; the id holds the simple names of the parameter
+    types (`Shapes.Circles.Shape#Draw(Shape,Natural)`). A task body is the method `<body>()`, package body
+    statements `<clinit>()`. A primitive operation overrides the operation of the same name and number of parameters
+    in each ancestor. `procedure Call` statements are calls; a function call or a name in an expression is a call
+    only when it resolves to a source function, since it may also be an array, a conversion or an object. A renaming
+    subprogram calls what it renames. A `select` and each exception handler are branches; a nested subprogram is
+    part of the flow around it. Dependencies come from `with` (site `with`), generic instances (`instantiation`),
+    renamings (`renames`), parameter, result, component and parent types, and calls.
   - A lambda or method reference implements the one abstract method of a source interface when its target type shows
     in the syntax: a field or local initialised with it, directly or as an argument of the initializer's call, or a
     `return` of a method returning that type. A method reference then overrides the interface method; a lambda becomes
@@ -98,7 +124,8 @@ IntelliJ plugin.
   - Flow of each method: its body reduced to calls, branches, loops, returns and throws, with the source text of every
     condition.
   - Sites: every dependency edge keeps the places in the code that make it, each with its kind (call, field, import,
-    parameter, return, supertype). Call and override places come from the flows and node locations.
+    parameter, return, supertype, and in Ada with, instantiation, renames). Call and override places come from the
+    flows and node locations.
 - **Views** are projections from a model to a model (`View`): all functions, outline and dependencies.
   - Options: `minLines` (default 10) and whether external calls show.
   - The outline keeps packages, modules, types and every method of at least `minLines` lines. A call to a hidden method is
@@ -139,7 +166,8 @@ IntelliJ plugin.
   Changes and neighbours.
 - Tests: the language of a file decides whether it is a test (`Language.isTest`); in Java, a type or method from a
   source set whose name holds `test` (`src/test`, `src/integrationTest`) is a test; in TypeScript and JavaScript, a
-  file under a `test`, `tests`, `__tests__` or `__mocks__` directory or named `*.test.*` or `*.spec.*`. Unless Tests
+  file under a `test`, `tests`, `__tests__` or `__mocks__` directory or named `*.test.*` or `*.spec.*`; in Ada, a file
+  under a `test`, `tests` or `testsuite` directory or a unit named `test_*`, `*_test` or `*_tests`. Unless Tests
   is ticked, tests, boxes holding only tests, and their edges and changes are hidden, and a box changed inside only by
   hidden tests is not marked.
 - Nodes cannot be dragged; a drag anywhere pans. Expanding keeps the zoom and holds the toggled node in place.
@@ -162,8 +190,9 @@ IntelliJ plugin.
 ## Plugin
 
 - A tool window shows the viewer page in JCEF (the bundled plugin `com.intellij.modules.jcef`) with a toolbar: Single
-  commit, From (none or a commit), To (working copy or a commit), source path prefixes, `minLines`, Show and Follow
-  caret. Single commit hides From and compares To with its first parent, or the working copy with HEAD.
+  commit, From (none or a commit), To (working copy or a commit), source path prefixes, Ada project (a `.gpr`) and its
+  scenario (`NAME=VALUE …`), `minLines`, Show and Follow caret. Single commit hides From and compares To with its
+  first parent, or the working copy with HEAD.
 - A commit is picked from a popup that searches every commit reachable from HEAD by hash prefix and message, loads
   them a page at a time as the list scrolls, and also accepts any revision git resolves (branch, tag, `HEAD~3`).
 - "Show in Archflow" in the VCS log's context menu (the bundled plugin `com.intellij.modules.vcs`) shows one selected
@@ -175,14 +204,14 @@ IntelliJ plugin.
   the editable working copy, with an empty side where the file does not exist, scrolled to the line on the From side
   for a removed node or edge and on the To side otherwise. A file that is the same on both sides opens as its source,
   with a note in the status bar.
-- With To on the working copy, a saved source file (or `package.json`) under the project rebuilds the model after
-  1.5 s.
+- With To on the working copy, a saved source file (or `package.json` or `.gpr`) under the project rebuilds the model
+  after 1.5 s.
 - "Show in Archflow" (editor menu) and Follow caret call `archflowReveal`: the page selects an edge used on that line
   (a call, a field type or an import), else the innermost node holding the line, else the type of the file. A
   declaration line selects its method or type. Lines are exact for the working copy, or when the editor text equals
   the file in the To commit; otherwise only the type is selected. Following the caret leaves the trail as it is.
-- Settings (paths, `minLines`, follow caret) are in `.idea/archflow.xml`; models are cached in the IDE's system
-  directory. The platform's `slf4j` is used, so the plugin bundles none.
+- Settings (paths, Ada project, scenario, `minLines`, follow caret) are in `.idea/archflow.xml`; models are cached in
+  the IDE's system directory. The platform's `slf4j` is used, so the plugin bundles none.
 
 ## README
 
@@ -192,7 +221,7 @@ IntelliJ plugin.
 ## Tests
 
 - Fixtures are small Java sources in `core/src/test/resources/fixtures/<name>`, TypeScript ones in
-  `fixtures/ts/<name>`. A test compares a text dump of a model,
+  `fixtures/ts/<name>` and Ada ones in `fixtures/ada/<name>`. A test compares a text dump of a model,
   a projection, a diff or viewer data with the expected lines, one line per source line.
 
 ## Not supported
@@ -207,5 +236,8 @@ IntelliJ plugin.
 - In TypeScript: CommonJS (`require`, `module.exports`), `paths` aliases of `tsconfig.json`, types the compiler infers
   (a local initialised by an unknown expression, a destructured local, an index signature), a class implementing an
   interface without `implements`, and the members of an object literal outside a method.
+- In Ada: overload resolution by the types of expressions other than typed locals, calls of operators, calls through
+  access-to-subprogram values, generic formal subprograms (external), `use type`, attribute subprograms, and in
+  project files `Source_List_File`, aggregate projects and `GPR_PROJECT_PATH`.
 - Kotlin sources, data flow (where values are defined and used), rules checked against the model, and `@Arch`
   annotations naming nodes are not implemented.

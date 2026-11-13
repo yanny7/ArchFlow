@@ -5,11 +5,13 @@ import com.yanny.archflow.view.ViewOptions;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
-record Options(String command, List<String> revisions, Path repo, List<String> paths, View view, ViewOptions viewOptions,
-               boolean json, Path cache, Path out) {
+record Options(String command, List<String> revisions, Path repo, List<String> paths, String project, Map<String, String> scenario,
+               View view, ViewOptions viewOptions, boolean json, Path cache, Path out) {
     static final String USAGE = """
             usage: archflow <command> [options]
               model [REV]          the view of a commit, or of the working copy without REV
@@ -19,6 +21,8 @@ record Options(String command, List<String> revisions, Path repo, List<String> p
             options:
               --repo DIR           the git repository (default: the current directory)
               --path PREFIX        a path prefix of the sources to read, repeatable (default: every source file)
+              --project FILE       the GNAT project (.gpr) whose Ada sources are read; other languages only under --path
+              -XNAME=VALUE         a scenario variable of the project, repeatable
               --view NAME          outline, all-functions or dependencies (default: outline)
               --min-lines N        the smallest method the outline shows (default: 10)
               --external           show calls into code outside the sources
@@ -33,6 +37,8 @@ record Options(String command, List<String> revisions, Path repo, List<String> p
         }
         List<String> revisions = new ArrayList<>();
         List<String> paths = new ArrayList<>();
+        String project = null;
+        Map<String, String> scenario = new LinkedHashMap<>();
         Path repo = Path.of(".");
         View view = View.OUTLINE;
         ViewOptions viewOptions = ViewOptions.DEFAULT;
@@ -44,6 +50,7 @@ record Options(String command, List<String> revisions, Path repo, List<String> p
             switch (arg) {
                 case "--repo" -> repo = Path.of(value(args, ++i, arg));
                 case "--path" -> paths.add(value(args, ++i, arg));
+                case "--project" -> project = value(args, ++i, arg);
                 case "--view" -> view = View.valueOf(value(args, ++i, arg).toUpperCase(Locale.ROOT).replace('-', '_'));
                 case "--min-lines" -> viewOptions = viewOptions.withMinLines(Integer.parseInt(value(args, ++i, arg)));
                 case "--external" -> viewOptions = viewOptions.withShowExternal(true);
@@ -52,14 +59,18 @@ record Options(String command, List<String> revisions, Path repo, List<String> p
                 case "--no-cache" -> cache = null;
                 case "--out" -> out = Path.of(value(args, ++i, arg));
                 default -> {
-                    if (arg.startsWith("--")) {
+                    if (arg.startsWith("-X") && arg.indexOf('=') > 2) {
+                        scenario.put(arg.substring(2, arg.indexOf('=')), arg.substring(arg.indexOf('=') + 1));
+                        continue;
+                    }
+                    if (arg.startsWith("-")) {
                         throw new IllegalArgumentException("unknown option " + arg);
                     }
                     revisions.add(arg);
                 }
             }
         }
-        return new Options(args[0], revisions, repo, paths, view, viewOptions, json, cache, out);
+        return new Options(args[0], revisions, repo, paths, project, scenario, view, viewOptions, json, cache, out);
     }
 
     private static String value(String[] args, int index, String option) {

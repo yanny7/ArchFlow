@@ -1,16 +1,19 @@
 # Archflow
 
-Archflow shows the architecture of a Java, TypeScript or JavaScript codebase as one interactive graph with levels, and
-how that architecture changed between two commits, without reading the code diff. It comes as a core library, a
+Archflow shows the architecture of a Java, TypeScript, JavaScript or Ada codebase as one interactive graph with levels,
+and how that architecture changed between two commits, without reading the code diff. It comes as a core library, a
 command line, a web viewer and an IntelliJ plugin.
 
 ## Features
 
-- **One graph with levels.** Packages (directories in TypeScript), modules (TypeScript files and namespaces), types
-  and methods are boxes that open to what they contain. Edges are calls, dependencies and overrides, read from the
-  source; an edge between closed boxes is merged into one.
-- **Java, TypeScript and JavaScript in one graph.** TypeScript imports resolve through relative paths, workspace
-  packages (the `name` in `package.json`) and re-exports; a JSX element is a call of its component.
+- **One graph with levels.** Packages (directories in TypeScript), modules (TypeScript files and namespaces, Ada
+  packages), types and methods are boxes that open to what they contain. Edges are calls, dependencies and overrides,
+  read from the source; an edge between closed boxes is merged into one.
+- **Java, TypeScript, JavaScript and Ada in one graph.** TypeScript imports resolve through relative paths, workspace
+  packages (the `name` in `package.json`) and re-exports; a JSX element is a call of its component. Ada names resolve
+  through `with`, `use`, parent units, generic instances, renamings and the prefixed notation `Obj.Op`.
+- **GNAT projects.** Given a `.gpr` project and its scenario variables (`--project kernel.gpr -XTARGET=…`), Archflow
+  evaluates its source directories through `with`, `extends` and `case`, and reads only the Ada sources it builds.
 - **Diff between commits.** Nodes and edges are marked added, removed, changed or changed inside, so a diff reads
   top-down by opening only what is marked. Show narrows the graph to the changes and their neighbours.
 - **Flowcharts.** A method opens as a flowchart of its calls, branches, loops, returns and throws. For a changed
@@ -67,12 +70,16 @@ the diff of the last commit. Run `archflow` without arguments for every option.
 - Calls are resolved from the source set alone, as far as declared types go: there is no classpath and no
   compilation. A call that cannot be resolved stays in the graph as unresolved.
 - A method whose name changes shows as removed and added.
-- Java, TypeScript (`.ts`, `.tsx`) and JavaScript (`.js`, `.jsx`, `.mjs`) are read. A call between languages stays
-  external.
+- Java, TypeScript (`.ts`, `.tsx`), JavaScript (`.js`, `.jsx`, `.mjs`) and Ada (`.ads`, `.adb`) are read. A call
+  between languages stays external.
+- In Ada, a call is matched to an overload by the number of its arguments and the types of those that are typed
+  locals; a parameterless function called without a name prefix is found only when it is not shadowed by a local; a
+  call through an access-to-subprogram value is unknown. Without `--project`, a unit name that two files declare is
+  taken from the first.
 - In TypeScript, CommonJS (`require`, `module.exports`) and `paths` aliases of `tsconfig.json` are not resolved, a
   type the compiler would infer is unknown, and a class implements an interface only through `implements`.
-- TypeScript is parsed by tree-sitter, whose native libraries are bundled for Windows x64, Linux and macOS (x64 and
-  arm64).
+- TypeScript and Ada are parsed by tree-sitter, whose native libraries are bundled for Windows x64, Linux and macOS
+  (x64 and arm64).
 
 ## License
 

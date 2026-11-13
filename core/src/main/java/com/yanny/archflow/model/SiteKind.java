@@ -7,7 +7,10 @@ public enum SiteKind {
     PARAMETER,
     RETURN,
     SUPERTYPE,
-    DECLARATION;
+    DECLARATION,
+    WITH,
+    INSTANTIATION,
+    RENAMES;
 
     public boolean declares() {
         return this == PARAMETER || this == RETURN || this == SUPERTYPE || this == DECLARATION;

@@ -1,6 +1,6 @@
 package com.yanny.archflow.lang.ts.extract;
 
-import com.yanny.archflow.lang.ts.extract.Syntax.Syn;
+import com.yanny.archflow.lang.treesitter.CaptureTree.Syn;
 import com.yanny.archflow.lang.ts.facts.Export;
 import com.yanny.archflow.lang.ts.facts.FieldFacts;
 import com.yanny.archflow.lang.ts.facts.FlowFact;

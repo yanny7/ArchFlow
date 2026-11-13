@@ -1,121 +1,18 @@
 package com.yanny.archflow.lang.ts.extract;
 
+import com.yanny.archflow.lang.treesitter.CaptureTree;
+import com.yanny.archflow.lang.treesitter.Grammar;
 import com.yanny.archflow.lang.ts.facts.Param;
 import com.yanny.archflow.lang.ts.facts.TypeRef;
 import org.treesitter.TSNode;
-import org.treesitter.TSQueryCapture;
-import org.treesitter.TSQueryCursor;
-import org.treesitter.TSQueryMatch;
 
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayDeque;
-import java.util.Arrays;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.Deque;
 import java.util.List;
 import java.util.function.Consumer;
 
-final class Syntax {
-    static final class Syn {
-        final String kind;
-        final TSNode node;
-        final int start;
-        final int end;
-        final int line;
-        final int endLine;
-        final List<Syn> children = new ArrayList<>();
-
-        Syn(String kind, TSNode node, Syntax syntax) {
-            this.kind = kind;
-            this.node = node;
-            start = node.getStartByte();
-            end = node.getEndByte();
-            line = syntax.lineAt(start);
-            endLine = syntax.lineAt(Math.max(start, end - 1));
-        }
-
-        List<Syn> within(TSNode range) {
-            if (range == null) {
-                return List.of();
-            }
-            int from = range.getStartByte();
-            int to = range.getEndByte();
-            return children.stream().filter(child -> child.start >= from && child.end <= to).toList();
-        }
-
-        List<Syn> outside(TSNode range) {
-            if (range == null) {
-                return children;
-            }
-            int from = range.getStartByte();
-            int to = range.getEndByte();
-            return children.stream().filter(child -> child.start < from || child.end > to).toList();
-        }
-
-        Syn at(TSNode node) {
-            if (node == null) {
-                return null;
-            }
-            int from = node.getStartByte();
-            return children.stream().filter(child -> child.start == from).findFirst().orElse(null);
-        }
-
-        boolean contains(String kind) {
-            return children.stream().anyMatch(child -> child.kind.equals(kind) || child.contains(kind));
-        }
-    }
-
-    private final byte[] source;
-    private final Grammar grammar;
-    private final int[] lineStarts;
-    final Syn root;
-
+final class Syntax extends CaptureTree {
     Syntax(byte[] source, TSNode rootNode, Grammar grammar) {
-        this.source = source;
-        this.grammar = grammar;
-        lineStarts = lineStarts(source);
-        List<Syn> captured = new ArrayList<>();
-        try (TSQueryCursor cursor = new TSQueryCursor()) {
-            cursor.exec(grammar.query, rootNode);
-            TSQueryMatch match = new TSQueryMatch();
-            while (cursor.nextMatch(match)) {
-                for (TSQueryCapture capture : match.getCaptures()) {
-                    captured.add(new Syn(grammar.captures[capture.getIndex()], capture.getNode(), this));
-                }
-            }
-        }
-        captured.sort(Comparator.<Syn>comparingInt(syn -> syn.start).thenComparingInt(syn -> -syn.end));
-        root = new Syn("program", rootNode, this);
-        Deque<Syn> open = new ArrayDeque<>();
-        open.push(root);
-        for (Syn syn : captured) {
-            while (open.size() > 1 && syn.end > open.peek().end) {
-                open.pop();
-            }
-            open.peek().children.add(syn);
-            open.push(syn);
-        }
-    }
-
-    String text(TSNode node) {
-        return text(node.getStartByte(), node.getEndByte());
-    }
-
-    String text(int start, int end) {
-        return new String(source, start, end - start, StandardCharsets.UTF_8);
-    }
-
-    String collapsed(TSNode node) {
-        return collapse(text(node));
-    }
-
-    String collapsed(int start, int end) {
-        return collapse(text(start, end));
-    }
-
-    static String collapse(String text) {
-        return text.replaceAll("\\s+", " ").trim();
+        super(source, rootNode, grammar);
     }
 
     String unparenthesized(TSNode node) {
@@ -125,73 +22,9 @@ final class Syntax {
         return collapsed(node);
     }
 
-    String string(TSNode node) {
-        String text = text(node);
-        return text.length() >= 2 ? text.substring(1, text.length() - 1) : text;
-    }
-
-    private static int[] lineStarts(byte[] source) {
-        int[] starts = new int[16];
-        int count = 1;
-        for (int i = 0; i < source.length; i++) {
-            if (source[i] == '\n') {
-                if (count == starts.length) {
-                    starts = Arrays.copyOf(starts, count * 2);
-                }
-                starts[count++] = i + 1;
-            }
-        }
-        return Arrays.copyOf(starts, count);
-    }
-
-    int lineAt(int offset) {
-        int found = Arrays.binarySearch(lineStarts, offset);
-        return found >= 0 ? found + 1 : -found - 1;
-    }
-
-    int line(TSNode node) {
-        return lineAt(node.getStartByte());
-    }
-
     TSNode parameters(TSNode node) {
         TSNode params = field(node, "parameters");
         return params != null ? params : field(node, "parameter");
-    }
-
-    TSNode field(TSNode node, String name) {
-        TSNode child = node == null ? null : node.getChildByFieldId(grammar.field(name));
-        return child == null || child.isNull() ? null : child;
-    }
-
-    static List<TSNode> named(TSNode node) {
-        List<TSNode> children = new ArrayList<>();
-        for (int i = 0; i < node.getNamedChildCount(); i++) {
-            children.add(node.getNamedChild(i));
-        }
-        return children;
-    }
-
-    static TSNode named(TSNode node, String type) {
-        for (int i = 0; i < node.getNamedChildCount(); i++) {
-            TSNode child = node.getNamedChild(i);
-            if (child.getType().equals(type)) {
-                return child;
-            }
-        }
-        return null;
-    }
-
-    static boolean hasToken(TSNode node, String type, int before) {
-        for (int i = 0; i < node.getChildCount(); i++) {
-            TSNode child = node.getChild(i);
-            if (child.getStartByte() >= before) {
-                return false;
-            }
-            if (child.getType().equals(type)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     TypeRef ref(TSNode node) {

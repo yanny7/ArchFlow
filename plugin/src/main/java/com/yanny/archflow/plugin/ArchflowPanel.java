@@ -28,6 +28,7 @@ import com.intellij.ui.jcef.JBCefBrowserBase;
 import com.intellij.ui.jcef.JBCefJSQuery;
 import com.intellij.util.Alarm;
 import com.intellij.util.ui.WrapLayout;
+import com.yanny.archflow.history.Sources;
 import com.yanny.archflow.lang.Languages;
 import com.yanny.archflow.viewer.ViewerPage;
 import org.cef.browser.CefBrowser;
@@ -44,7 +45,9 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 final class ArchflowPanel extends JPanel implements Disposable {
     private static final CommitPicker.Choice NONE = new CommitPicker.Choice(null, "None", "None");
@@ -61,6 +64,8 @@ final class ArchflowPanel extends JPanel implements Disposable {
     private final JBLabel fromLabel = new JBLabel("From");
     private final JBCheckBox single = new JBCheckBox("Single commit");
     private final JBTextField paths = new JBTextField(30);
+    private final JBTextField adaProject = new JBTextField(16);
+    private final JBTextField scenario = new JBTextField(16);
     private final JSpinner minLines = new JSpinner(new SpinnerNumberModel(10, 1, 1000, 1));
     private final JBCheckBox follow = new JBCheckBox("Follow caret");
     private final Alarm refresh = new Alarm(Alarm.ThreadToUse.SWING_THREAD, this);
@@ -99,6 +104,10 @@ final class ArchflowPanel extends JPanel implements Disposable {
 
         ArchflowSettings.Data settings = ArchflowSettings.of(project).getState();
         paths.setText(String.join(", ", settings.paths));
+        adaProject.setText(settings.adaProject);
+        adaProject.setToolTipText("The GNAT project (.gpr) whose Ada sources are read; other languages are then read only under Paths");
+        scenario.setText(settings.scenario);
+        scenario.setToolTipText("Scenario variables of the Ada project, like TARGET=x86_64-windows BUILD=debug");
         minLines.setValue(settings.minLines);
         follow.setSelected(settings.followCaret);
         follow.addActionListener(event -> ArchflowSettings.of(project).getState().followCaret = follow.isSelected());
@@ -115,6 +124,8 @@ final class ArchflowPanel extends JPanel implements Disposable {
         JButton show = new JButton("Show");
         show.addActionListener(event -> rebuild());
         paths.addActionListener(event -> rebuild());
+        adaProject.addActionListener(event -> rebuild());
+        scenario.addActionListener(event -> rebuild());
         minLines.addChangeListener(event -> rebuild());
         JPanel toolbar = new JPanel(new WrapLayout(FlowLayout.LEFT));
         toolbar.add(single);
@@ -124,6 +135,10 @@ final class ArchflowPanel extends JPanel implements Disposable {
         toolbar.add(to);
         toolbar.add(new JBLabel("Paths"));
         toolbar.add(paths);
+        toolbar.add(new JBLabel("Ada project"));
+        toolbar.add(adaProject);
+        toolbar.add(new JBLabel("Scenario"));
+        toolbar.add(scenario);
         toolbar.add(new JBLabel("Min lines"));
         toolbar.add(minLines);
         toolbar.add(show);
@@ -137,7 +152,7 @@ final class ArchflowPanel extends JPanel implements Disposable {
             public void after(List<? extends VFileEvent> events) {
                 String base = project.getBasePath();
                 boolean sources = events.stream()
-                        .anyMatch(event -> Languages.EXTENSIONS.stream().anyMatch(event.getPath()::endsWith) && base != null && event.getPath().startsWith(base));
+                        .anyMatch(event -> (Languages.EXTENSIONS.stream().anyMatch(event.getPath()::endsWith) || event.getPath().endsWith(".gpr")) && base != null && event.getPath().startsWith(base));
                 if (to.getSelectedItem() == WORKING_COPY && sources) {
                     refresh.cancelAllRequests();
                     refresh.addRequest(ArchflowPanel.this::rebuild, REFRESH_DELAY_MS);
@@ -191,9 +206,19 @@ final class ArchflowPanel extends JPanel implements Disposable {
     private void rebuild() {
         ArchflowSettings.Data settings = ArchflowSettings.of(project).getState();
         settings.paths = Arrays.stream(paths.getText().split(",")).map(String::trim).filter(path -> !path.isEmpty()).toList();
+        settings.adaProject = adaProject.getText().trim();
+        settings.scenario = scenario.getText().trim();
         settings.minLines = (Integer) minLines.getValue();
+        Map<String, String> variables = new LinkedHashMap<>();
+        for (String assignment : settings.scenario.split("[,\\s]+")) {
+            int equals = assignment.indexOf('=');
+            if (equals > 0) {
+                variables.put(assignment.substring(0, equals), assignment.substring(equals + 1));
+            }
+        }
+        Sources sources = new Sources(settings.paths, settings.adaProject.isEmpty() ? null : settings.adaProject, variables);
         ArchflowService.Selection selection = new ArchflowService.Selection(from.getSelectedItem().revision(),
-                to.getSelectedItem().revision(), single.isSelected(), settings.paths, settings.minLines);
+                to.getSelectedItem().revision(), single.isSelected(), sources, settings.minLines);
         deliver(message("Building the model…"));
         new Task.Backgroundable(project, "Building the architecture model", false) {
             @Override
