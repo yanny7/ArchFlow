@@ -5,14 +5,19 @@ import com.intellij.openapi.application.PathManager;
 import com.intellij.openapi.components.Service;
 import com.intellij.openapi.project.Project;
 import com.yanny.archflow.git.GitRepo;
+import com.yanny.archflow.git.SourceFile;
+import com.yanny.archflow.history.FactCache;
 import com.yanny.archflow.history.ModelSource;
+import com.yanny.archflow.history.Progress;
 import com.yanny.archflow.history.Sources;
+import com.yanny.archflow.lang.ada.gpr.GprProject;
 import com.yanny.archflow.model.Model;
 import com.yanny.archflow.present.ViewerData;
 import com.yanny.archflow.view.ViewOptions;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service(Service.Level.PROJECT)
@@ -25,6 +30,7 @@ public final class ArchflowService implements Disposable {
     private GitRepo git;
     private ModelSource source;
     private Sources sources;
+    private final FactCache facts = new FactCache();
 
     public ArchflowService(Project project) {
         this.project = project;
@@ -64,16 +70,22 @@ public final class ArchflowService implements Disposable {
         return git().findFile(commit, path);
     }
 
-    public synchronized String viewerData(Selection selection) throws IOException {
+    public synchronized String viewerData(Selection selection, Progress progress) throws IOException {
         ModelSource models = source(selection.sources());
         String afterCommit = selection.to() == null ? null : git().resolve(selection.to());
-        Model after = afterCommit == null ? models.workingCopy() : models.commit(afterCommit);
+        Progress afterProgress = labelled(progress, afterCommit == null ? "working copy" : shortId(afterCommit));
+        Model after = afterCommit == null ? models.workingCopy(afterProgress) : models.commit(afterCommit, afterProgress);
         String beforeCommit = before(selection, afterCommit);
-        Model before = beforeCommit == null ? null : models.commit(beforeCommit);
+        Model before = beforeCommit == null ? null : models.commit(beforeCommit, labelled(progress, shortId(beforeCommit)));
+        progress.report("Preparing the view", 0, 0);
         String title = (beforeCommit == null ? "" : shortId(beforeCommit) + " → ")
                 + (afterCommit == null ? "working copy" : shortId(afterCommit));
         ViewOptions options = ViewOptions.DEFAULT.withMinLines(selection.minLines());
         return ViewerData.json(ViewerData.data(title, beforeCommit, before, afterCommit, after, options));
+    }
+
+    private static Progress labelled(Progress progress, String label) {
+        return (phase, done, total) -> progress.report(label + ": " + phase, done, total);
     }
 
     private String before(Selection selection, String afterCommit) throws IOException {
@@ -89,10 +101,21 @@ public final class ArchflowService implements Disposable {
 
     private ModelSource source(Sources sources) throws IOException {
         if (source == null || !sources.equals(this.sources)) {
-            source = new ModelSource(git(), sources, Path.of(PathManager.getSystemPath(), "archflow"));
+            source = new ModelSource(git(), sources, Path.of(PathManager.getSystemPath(), "archflow"), facts);
             this.sources = sources;
         }
         return source;
+    }
+
+    public List<String> adaProjects() throws IOException {
+        List<String> projects = new ArrayList<>();
+        for (SourceFile file : git().workingCopySources(List.of(), List.of(".gpr"))) {
+            if (!GprProject.isAbstract(file.path(), file.content().get())) {
+                projects.add(file.path());
+            }
+        }
+        projects.sort(String.CASE_INSENSITIVE_ORDER);
+        return projects;
     }
 
     @Override

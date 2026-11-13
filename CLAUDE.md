@@ -193,6 +193,11 @@ IntelliJ plugin.
   commit, From (none or a commit), To (working copy or a commit), source path prefixes, Ada project (a `.gpr`) and its
   scenario (`NAME=VALUE …`), `minLines`, Show and Follow caret. Single commit hides From and compares To with its
   first parent, or the working copy with HEAD.
+- The Ada project is picked from a filtered popup of the repository's `.gpr` files that are not abstract, listed in
+  the background when the tool window opens; the Ada fields are hidden in a repository without one.
+- A build runs as a cancellable background task that shows its phase and the files parsed of those not yet parsed
+  (`Progress`); a newer build cancels the older one. The service keeps one `FactCache` for every `ModelSource`, so
+  switching the project, scenario or paths parses only files it has not seen.
 - A commit is picked from a popup that searches every commit reachable from HEAD by hash prefix and message, loads
   them a page at a time as the list scrolls, and also accepts any revision git resolves (branch, tag, `HEAD~3`).
 - "Show in Archflow" in the VCS log's context menu (the bundled plugin `com.intellij.modules.vcs`) shows one selected

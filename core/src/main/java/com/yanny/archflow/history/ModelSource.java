@@ -3,7 +3,6 @@ package com.yanny.archflow.history;
 import com.yanny.archflow.git.GitRepo;
 import com.yanny.archflow.git.SourceFile;
 import com.yanny.archflow.json.ModelJson;
-import com.yanny.archflow.lang.Language;
 import com.yanny.archflow.lang.Languages;
 import com.yanny.archflow.lang.ada.AdaLanguage;
 import com.yanny.archflow.lang.ada.gpr.GprException;
@@ -39,7 +38,7 @@ public final class ModelSource {
     private final GitRepo git;
     private final Sources sources;
     private final Path cacheDir;
-    private final List<Extraction<?>> languages = Languages.all().stream().<Extraction<?>>map(Extraction::new).toList();
+    private final FactCache facts;
     private final Map<String, Model> models = new HashMap<>();
 
     public ModelSource(GitRepo git, List<String> paths, Path cacheDir) {
@@ -47,12 +46,21 @@ public final class ModelSource {
     }
 
     public ModelSource(GitRepo git, Sources sources, Path cacheDir) {
+        this(git, sources, cacheDir, new FactCache());
+    }
+
+    public ModelSource(GitRepo git, Sources sources, Path cacheDir, FactCache facts) {
         this.git = git;
         this.sources = sources;
         this.cacheDir = cacheDir;
+        this.facts = facts;
     }
 
     public Model commit(String commit) throws IOException {
+        return commit(commit, Progress.NONE);
+    }
+
+    public Model commit(String commit, Progress progress) throws IOException {
         Model model = models.get(commit);
         if (model != null) {
             return model;
@@ -61,7 +69,9 @@ public final class ModelSource {
         if (cached != null && Files.exists(cached)) {
             model = ModelJson.read(Files.readString(cached));
         } else {
-            model = link(files((paths, extensions) -> git.commitSources(commit, paths, extensions), path -> git.findFile(commit, path)));
+            progress.report("Reading sources", 0, 0);
+            model = facts.link(files((paths, extensions) -> git.commitSources(commit, paths, extensions), path -> git.findFile(commit, path)),
+                    progress);
             if (cached != null) {
                 write(cached, ModelJson.write(model));
             }
@@ -71,7 +81,12 @@ public final class ModelSource {
     }
 
     public Model workingCopy() throws IOException {
-        return link(files(git::workingCopySources, git::workingFile));
+        return workingCopy(Progress.NONE);
+    }
+
+    public Model workingCopy(Progress progress) throws IOException {
+        progress.report("Reading sources", 0, 0);
+        return facts.link(files(git::workingCopySources, git::workingFile), progress);
     }
 
     private List<SourceFile> files(Lister lister, Reader reader) throws IOException {
@@ -100,10 +115,6 @@ public final class ModelSource {
         return files;
     }
 
-    private Model link(List<SourceFile> files) {
-        return Model.merge(languages.stream().map(language -> language.link(files)).toList());
-    }
-
     private String cacheKey() {
         try {
             String key = FORMAT + "\n" + String.join("\n", sources.paths())
@@ -120,22 +131,5 @@ public final class ModelSource {
         Path temp = Files.createTempFile(file.getParent(), file.getFileName().toString(), ".tmp");
         Files.writeString(temp, content);
         Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-    }
-
-    private static final class Extraction<F> {
-        private final Language<F> language;
-        private final Map<String, F> facts = new HashMap<>();
-
-        Extraction(Language<F> language) {
-            this.language = language;
-        }
-
-        Model link(List<SourceFile> files) {
-            return language.link(files.stream()
-                    .filter(file -> language.accepts(file.path()))
-                    .map(file -> facts.computeIfAbsent(file.path() + "@" + file.blobId(),
-                            key -> language.extract(file.path(), file.content().get())))
-                    .toList());
-        }
     }
 }

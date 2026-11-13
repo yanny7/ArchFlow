@@ -9,6 +9,7 @@ import com.intellij.openapi.editor.EditorFactory;
 import com.intellij.openapi.editor.event.CaretEvent;
 import com.intellij.openapi.editor.event.CaretListener;
 import com.intellij.openapi.fileEditor.FileDocumentManager;
+import com.intellij.openapi.progress.ProcessCanceledException;
 import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.progress.Task;
 import com.intellij.openapi.project.Project;
@@ -48,6 +49,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 final class ArchflowPanel extends JPanel implements Disposable {
     private static final CommitPicker.Choice NONE = new CommitPicker.Choice(null, "None", "None");
@@ -64,13 +66,16 @@ final class ArchflowPanel extends JPanel implements Disposable {
     private final JBLabel fromLabel = new JBLabel("From");
     private final JBCheckBox single = new JBCheckBox("Single commit");
     private final JBTextField paths = new JBTextField(30);
-    private final JBTextField adaProject = new JBTextField(16);
+    private final JBLabel adaLabel = new JBLabel("Ada project");
+    private final ProjectPicker adaProject;
+    private final JBLabel scenarioLabel = new JBLabel("Scenario");
     private final JBTextField scenario = new JBTextField(16);
     private final JSpinner minLines = new JSpinner(new SpinnerNumberModel(10, 1, 1000, 1));
     private final JBCheckBox follow = new JBCheckBox("Follow caret");
     private final Alarm refresh = new Alarm(Alarm.ThreadToUse.SWING_THREAD, this);
     private final Alarm caret = new Alarm(Alarm.ThreadToUse.SWING_THREAD, this);
     private final List<String> pending = new ArrayList<>();
+    private final AtomicInteger builds = new AtomicInteger();
     private boolean loaded;
 
     ArchflowPanel(Project project) {
@@ -104,8 +109,7 @@ final class ArchflowPanel extends JPanel implements Disposable {
 
         ArchflowSettings.Data settings = ArchflowSettings.of(project).getState();
         paths.setText(String.join(", ", settings.paths));
-        adaProject.setText(settings.adaProject);
-        adaProject.setToolTipText("The GNAT project (.gpr) whose Ada sources are read; other languages are then read only under Paths");
+        adaProject = new ProjectPicker(settings.adaProject, item -> rebuild());
         scenario.setText(settings.scenario);
         scenario.setToolTipText("Scenario variables of the Ada project, like TARGET=x86_64-windows BUILD=debug");
         minLines.setValue(settings.minLines);
@@ -124,7 +128,6 @@ final class ArchflowPanel extends JPanel implements Disposable {
         JButton show = new JButton("Show");
         show.addActionListener(event -> rebuild());
         paths.addActionListener(event -> rebuild());
-        adaProject.addActionListener(event -> rebuild());
         scenario.addActionListener(event -> rebuild());
         minLines.addChangeListener(event -> rebuild());
         JPanel toolbar = new JPanel(new WrapLayout(FlowLayout.LEFT));
@@ -135,9 +138,9 @@ final class ArchflowPanel extends JPanel implements Disposable {
         toolbar.add(to);
         toolbar.add(new JBLabel("Paths"));
         toolbar.add(paths);
-        toolbar.add(new JBLabel("Ada project"));
+        toolbar.add(adaLabel);
         toolbar.add(adaProject);
-        toolbar.add(new JBLabel("Scenario"));
+        toolbar.add(scenarioLabel);
         toolbar.add(scenario);
         toolbar.add(new JBLabel("Min lines"));
         toolbar.add(minLines);
@@ -145,6 +148,20 @@ final class ArchflowPanel extends JPanel implements Disposable {
         toolbar.add(follow);
         add(toolbar, BorderLayout.NORTH);
         add(browser.getComponent(), BorderLayout.CENTER);
+        showAda(!settings.adaProject.isEmpty());
+        ApplicationManager.getApplication().executeOnPooledThread(() -> {
+            List<String> projects;
+            try {
+                projects = ArchflowService.of(project).adaProjects();
+            } catch (IOException | RuntimeException e) {
+                projects = List.of();
+            }
+            List<String> found = projects;
+            ApplicationManager.getApplication().invokeLater(() -> {
+                adaProject.projects(found);
+                showAda(!found.isEmpty() || !adaProject.project().isEmpty());
+            });
+        });
 
         var connection = project.getMessageBus().connect(this);
         connection.subscribe(VirtualFileManager.VFS_CHANGES, new BulkFileListener() {
@@ -198,6 +215,13 @@ final class ArchflowPanel extends JPanel implements Disposable {
         });
     }
 
+    private void showAda(boolean visible) {
+        adaLabel.setVisible(visible);
+        adaProject.setVisible(visible);
+        scenarioLabel.setVisible(visible);
+        scenario.setVisible(visible);
+    }
+
     private void showFrom() {
         fromLabel.setVisible(!single.isSelected());
         from.setVisible(!single.isSelected());
@@ -206,7 +230,7 @@ final class ArchflowPanel extends JPanel implements Disposable {
     private void rebuild() {
         ArchflowSettings.Data settings = ArchflowSettings.of(project).getState();
         settings.paths = Arrays.stream(paths.getText().split(",")).map(String::trim).filter(path -> !path.isEmpty()).toList();
-        settings.adaProject = adaProject.getText().trim();
+        settings.adaProject = adaProject.project();
         settings.scenario = scenario.getText().trim();
         settings.minLines = (Integer) minLines.getValue();
         Map<String, String> variables = new LinkedHashMap<>();
@@ -220,11 +244,31 @@ final class ArchflowPanel extends JPanel implements Disposable {
         ArchflowService.Selection selection = new ArchflowService.Selection(from.getSelectedItem().revision(),
                 to.getSelectedItem().revision(), single.isSelected(), sources, settings.minLines);
         deliver(message("Building the model…"));
-        new Task.Backgroundable(project, "Building the architecture model", false) {
+        int build = builds.incrementAndGet();
+        new Task.Backgroundable(project, "Building the architecture model", true) {
             @Override
             public void run(ProgressIndicator indicator) {
                 try {
-                    deliver("archflowLoad(" + ViewerPage.parse(ArchflowService.of(project).viewerData(selection)) + ");");
+                    String data = ArchflowService.of(project).viewerData(selection, (phase, done, total) -> {
+                        if (build != builds.get()) {
+                            throw new ProcessCanceledException();
+                        }
+                        indicator.checkCanceled();
+                        indicator.setText(phase);
+                        indicator.setIndeterminate(total <= 0);
+                        if (total > 0) {
+                            indicator.setFraction((double) done / total);
+                        }
+                        indicator.setText2(total > 0 ? done + " / " + total + " files" : "");
+                    });
+                    if (build == builds.get()) {
+                        deliver("archflowLoad(" + ViewerPage.parse(data) + ");");
+                    }
+                } catch (ProcessCanceledException e) {
+                    if (build == builds.get()) {
+                        deliver(message("Building the model was cancelled."));
+                    }
+                    throw e;
                 } catch (Exception e) {
                     deliver(message("Archflow failed: " + e.getMessage()));
                 }

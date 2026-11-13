@@ -85,6 +85,14 @@ public final class GprProject {
         return new GprProject(sources);
     }
 
+    public static boolean isAbstract(String file, String text) {
+        try {
+            return GprParser.parse(file, text).isAbstract();
+        } catch (GprException e) {
+            return false;
+        }
+    }
+
     private static Sources sources(Project project) {
         if (project.file.isAbstract()) {
             return null;
