@@ -24,7 +24,9 @@ import com.yanny.archflow.model.SiteKind;
 import com.yanny.archflow.model.Step;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public final class AdaLinker {
     private record Target(String id, boolean external, boolean dropped) {
@@ -35,6 +37,7 @@ public final class AdaLinker {
 
     private final AdaIndex index;
     private final ModelBuilder model = new ModelBuilder();
+    private final Set<String> units = new HashSet<>();
 
     private AdaLinker(AdaIndex index) {
         this.index = index;
@@ -42,6 +45,16 @@ public final class AdaLinker {
 
     public static Model link(List<AdaFacts> facts) {
         AdaLinker linker = new AdaLinker(new AdaIndex(facts));
+        List<String> files = new ArrayList<>();
+        for (Region region : linker.index.regions()) {
+            if (node(region)) {
+                linker.units.add(region.id);
+                if (!node(region.parent)) {
+                    files.add(region.location.file());
+                }
+            }
+        }
+        linker.model.directories(files, linker.units);
         linker.index.regions().forEach(linker::region);
         return linker.model.build();
     }
@@ -54,7 +67,8 @@ public final class AdaLinker {
         if (!node(region)) {
             return;
         }
-        model.node(new Node(region.id, NodeKind.MODULE, region.name, node(region.parent) ? region.parent.id : null, region.location));
+        String parent = node(region.parent) ? region.parent.id : ModelBuilder.directory(region.location.file(), units);
+        model.node(new Node(region.id, NodeKind.MODULE, region.name, parent, region.location));
         for (With with : region.withs) {
             Region withed = index.unitRegion(with.name());
             String target = withed == null ? null : container(withed);

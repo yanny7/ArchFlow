@@ -70,16 +70,20 @@ class ModelSourceTest {
                 ModelSource linux = new ModelSource(git, new Sources(List.of("web"), "app.gpr", Map.of("TARGET", "linux")), null);
 
                 assertEquals("""
-                        module IO src/linux/io.adb:1-6
-                          method Put() 2-5
-                            4 call external Linux
+                        package src
+                          package linux
+                            module IO src/linux/io.adb:1-6
+                              method Put() 2-5
+                                4 call external Linux
                         package web
                           module a.ts web/a.ts:1-1
                             method a() 1-1""", dump(linux.commit(commit)));
                 assertEquals("""
-                        module IO src/win/io.adb:1-6
-                          method Put() 2-5
-                            4 call external Win""", dump(new ModelSource(git, new Sources(List.of(), "app.gpr", Map.of()), null).workingCopy()));
+                        package src
+                          package win
+                            module IO src/win/io.adb:1-6
+                              method Put() 2-5
+                                4 call external Win""", dump(new ModelSource(git, new Sources(List.of(), "app.gpr", Map.of()), null).workingCopy()));
             }
         }
     }

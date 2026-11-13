@@ -4,16 +4,19 @@ import com.yanny.archflow.model.Edge;
 import com.yanny.archflow.model.EdgeKind;
 import com.yanny.archflow.model.Model;
 import com.yanny.archflow.model.Node;
+import com.yanny.archflow.model.NodeKind;
 import com.yanny.archflow.model.Site;
 import com.yanny.archflow.model.SiteKind;
 import com.yanny.archflow.model.Step;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 
 public final class ModelBuilder {
@@ -24,6 +27,28 @@ public final class ModelBuilder {
 
     public boolean node(Node node) {
         return nodes.putIfAbsent(node.id(), node) == null;
+    }
+
+    public void directories(Collection<String> files, Set<String> taken) {
+        Set<String> directories = new TreeSet<>();
+        for (String file : files) {
+            for (String directory = directory(file, taken); directory != null; directory = directory(directory, taken)) {
+                directories.add(directory);
+            }
+        }
+        for (String directory : directories) {
+            node(new Node(directory, NodeKind.PACKAGE, directory, directory(directory, taken), null));
+        }
+    }
+
+    public static String directory(String path, Set<String> taken) {
+        for (int slash = path.lastIndexOf('/'); slash > 0; slash = path.lastIndexOf('/', slash - 1)) {
+            String directory = path.substring(0, slash);
+            if (!taken.contains(directory)) {
+                return directory;
+            }
+        }
+        return null;
     }
 
     public void flow(String method, List<Step> steps) {

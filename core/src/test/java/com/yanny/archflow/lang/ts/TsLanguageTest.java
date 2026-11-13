@@ -113,56 +113,59 @@ class TsLanguageTest {
     @Test
     void importsResolveThroughRelativePathsWorkspacePackagesAndReexports() {
         assertEquals("""
-                package app/ui
-                  module panel.tsx app/ui/panel.tsx:1-5
-                    method Panel() 3-5
-                      4 call app/ui/view.tsx.View#render()
-                      4 return
-                  module view.tsx app/ui/view.tsx:1-30
-                    method Label() 25-30
-                      26 call libs/core/src/store.ts.Store
-                      27 call libs/core/src/format.ts#format()
-                      27 call libs/core/src/store.ts.Store#set()
-                      28 call ? props.onChange()
-                      29 return
-                    type View 8-23
-                      method changed() 14-18
-                        15 call external this.setState()
-                        16 call libs/core/src/format.ts#format()
-                        16 call libs/core/src/store.ts.Store#set()
-                        17 call libs/core/src/legacy.d.ts.legacy.Helper#help()
-                      method constructor() 9-12
-                        10 call external super()
-                        11 call libs/core/src/store.ts.Store#add()
-                      method render() 20-22
-                        21 call libs/core/src/format.ts#plain()
-                        21 call app/ui/panel.tsx#Panel()
-                        21 call libs/core/src/legacy.d.ts#legacy()
-                        21 call app/ui/view.tsx#Label()
-                        21 return
-                package libs/core/src
-                  module format.ts libs/core/src/format.ts:1-7
-                    method format() 1-3
-                      2 call external String()
-                      2 return
-                    method plain() 5-7
-                      6 call libs/core/src/format.ts#format()
-                      6 return
-                  module index.ts libs/core/src/index.ts:1-2
-                  module legacy.d.ts libs/core/src/legacy.d.ts:1-7
-                    method legacy() 1-1
-                    module legacy 2-6
-                      type Helper 3-5
-                        method help() 4-4
-                  module store.ts libs/core/src/store.ts:1-17
-                    type Listener 1-3
-                      method changed() 2-2
-                    type Store 5-17
-                      method add() 8-10
-                        9 call external this.listeners.push()
-                      method set() 12-16
-                        13 loop for (const listener of this.listeners)
-                          14 call libs/core/src/store.ts.Listener#changed()
+                package app
+                  package ui
+                    module panel.tsx app/ui/panel.tsx:1-5
+                      method Panel() 3-5
+                        4 call app/ui/view.tsx.View#render()
+                        4 return
+                    module view.tsx app/ui/view.tsx:1-30
+                      method Label() 25-30
+                        26 call libs/core/src/store.ts.Store
+                        27 call libs/core/src/format.ts#format()
+                        27 call libs/core/src/store.ts.Store#set()
+                        28 call ? props.onChange()
+                        29 return
+                      type View 8-23
+                        method changed() 14-18
+                          15 call external this.setState()
+                          16 call libs/core/src/format.ts#format()
+                          16 call libs/core/src/store.ts.Store#set()
+                          17 call libs/core/src/legacy.d.ts.legacy.Helper#help()
+                        method constructor() 9-12
+                          10 call external super()
+                          11 call libs/core/src/store.ts.Store#add()
+                        method render() 20-22
+                          21 call libs/core/src/format.ts#plain()
+                          21 call app/ui/panel.tsx#Panel()
+                          21 call libs/core/src/legacy.d.ts#legacy()
+                          21 call app/ui/view.tsx#Label()
+                          21 return
+                package libs
+                  package core
+                    package src
+                      module format.ts libs/core/src/format.ts:1-7
+                        method format() 1-3
+                          2 call external String()
+                          2 return
+                        method plain() 5-7
+                          6 call libs/core/src/format.ts#format()
+                          6 return
+                      module index.ts libs/core/src/index.ts:1-2
+                      module legacy.d.ts libs/core/src/legacy.d.ts:1-7
+                        method legacy() 1-1
+                        module legacy 2-6
+                          type Helper 3-5
+                            method help() 4-4
+                      module store.ts libs/core/src/store.ts:1-17
+                        type Listener 1-3
+                          method changed() 2-2
+                        type Store 5-17
+                          method add() 8-10
+                            9 call external this.listeners.push()
+                          method set() 12-16
+                            13 loop for (const listener of this.listeners)
+                              14 call libs/core/src/store.ts.Listener#changed()
                 call app/ui/panel.tsx#Panel() -> app/ui/view.tsx.View#render()
                 call app/ui/view.tsx#Label() -> libs/core/src/format.ts#format()
                 call app/ui/view.tsx#Label() -> libs/core/src/store.ts.Store

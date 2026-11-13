@@ -31,7 +31,8 @@ public final class ModelDump {
     }
 
     private static String relativeId(Node node, String parentId) {
-        return parentId == null ? node.id() : node.id().substring(parentId.length() + 1);
+        boolean nested = parentId != null && node.id().length() > parentId.length() && node.id().startsWith(parentId);
+        return nested ? node.id().substring(parentId.length() + 1) : node.id();
     }
 
     private static String place(Node node, Node parent) {

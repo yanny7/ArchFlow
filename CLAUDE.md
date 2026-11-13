@@ -104,7 +104,10 @@ IntelliJ plugin.
     methods even when not written.
   - Edges: call, dependency, and override from a method to each method it overrides or implements. A call through an
     interface or a superclass targets the declared method; views carry it on to the overriding methods.
-  - TypeScript: a directory is a package (`src/app`), a file a module with its path as id (`src/app/view.tsx`), a
+  - Directories (TypeScript and Ada): every directory that holds sources, and every directory above it, is a package
+    with its path as id (`src/app` inside `src`; `ModelBuilder.directories`), so a large codebase opens with a few
+    boxes. A directory whose path equals the id of one of the language's nodes is left out.
+  - TypeScript: a file is a module with its path as id (`src/app/view.tsx`) in the package of its directory, a
     namespace a module in it; a class, interface, enum or type alias is a type (`src/app/view.tsx.View`). A method's id
     is `name()` without parameters, since TypeScript has no overloads: `constructor()`, `get x()`, `set x()`, module
     code and static fields `<clinit>()`, instance fields `<instance-init>()`. A const or class field initialised with
@@ -113,7 +116,8 @@ IntelliJ plugin.
     a class's `render()`. A call through an interface targets its method; `new` of a class without a constructor
     targets the class.
   - Ada: a package (spec, body and subunits together) or a library subprogram is a module whose id is its name as
-    declared (`Shapes.Circles`); a child or nested package is a module inside its parent. A tagged type, interface,
+    declared (`Shapes.Circles`); a child or nested package is a module inside its parent, a library unit is in the
+    package of the directory of its body (or spec). A tagged type, interface,
     task or protected type (or single task or protected object) is a type. A subprogram whose first parameter is of a
     tagged type of the same package is a method of that type, an entry or protected operation a method of its task
     or protected type, any other subprogram a method of the package; the id holds the simple names of the parameter

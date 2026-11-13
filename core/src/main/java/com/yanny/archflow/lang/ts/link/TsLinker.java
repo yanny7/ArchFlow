@@ -30,7 +30,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 
 public final class TsLinker {
     private final TsIndex index;
@@ -45,43 +44,18 @@ public final class TsLinker {
 
     public static Model link(List<TsFacts> facts) {
         TsLinker linker = new TsLinker(new TsIndex(facts));
-        linker.packages();
+        List<String> files = new ArrayList<>();
+        linker.index.modules().forEach(module -> files.add(module.id));
+        linker.model.directories(files, Set.of());
         for (Scope module : linker.index.modules()) {
             Location location = new Location(module.file(), 1, module.module.lines());
-            linker.container(module, new Node(module.id, NodeKind.MODULE, fileName(module.id), directory(module.id), location));
+            linker.container(module, new Node(module.id, NodeKind.MODULE, fileName(module.id),
+                    ModelBuilder.directory(module.id, Set.of()), location));
             linker.scope(module);
         }
         Set<Edge> dependencies = linker.model.edges();
         linker.index.modules().forEach(module -> linker.imports(module, dependencies));
         return linker.model.build();
-    }
-
-    private void packages() {
-        Set<String> directories = new TreeSet<>();
-        index.modules().forEach(module -> {
-            String directory = directory(module.id);
-            if (directory != null) {
-                directories.add(directory);
-            }
-        });
-        for (String directory : directories) {
-            model.node(new Node(directory, NodeKind.PACKAGE, directory, enclosing(directory, directories), null));
-        }
-    }
-
-    private static String enclosing(String directory, Set<String> directories) {
-        for (int slash = directory.lastIndexOf('/'); slash > 0; slash = directory.lastIndexOf('/', slash - 1)) {
-            String prefix = directory.substring(0, slash);
-            if (directories.contains(prefix)) {
-                return prefix;
-            }
-        }
-        return null;
-    }
-
-    private static String directory(String file) {
-        int slash = file.lastIndexOf('/');
-        return slash < 0 ? null : file.substring(0, slash);
     }
 
     private static String fileName(String file) {
