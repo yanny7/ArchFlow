@@ -307,7 +307,7 @@
 
     function short(text) {
         const common = commonPackage();
-        return common ? text.split(common + '.').join('') : text;
+        return common ? text.split(common + '.').join('').split(common + '/').join('') : text;
     }
 
     function toggle(id) {

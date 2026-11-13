@@ -1,13 +1,16 @@
 # Archflow
 
-Archflow shows the architecture of a Java codebase as one interactive graph with levels, and how that architecture
-changed between two commits, without reading the code diff. It comes as a core library, a command line, a web viewer
-and an IntelliJ plugin.
+Archflow shows the architecture of a Java, TypeScript or JavaScript codebase as one interactive graph with levels, and
+how that architecture changed between two commits, without reading the code diff. It comes as a core library, a
+command line, a web viewer and an IntelliJ plugin.
 
 ## Features
 
-- **One graph with levels.** Packages, types and methods are boxes that open to what they contain. Edges are calls,
-  type dependencies and overrides, read from the source; an edge between closed boxes is merged into one.
+- **One graph with levels.** Packages (directories in TypeScript), modules (TypeScript files and namespaces), types
+  and methods are boxes that open to what they contain. Edges are calls, dependencies and overrides, read from the
+  source; an edge between closed boxes is merged into one.
+- **Java, TypeScript and JavaScript in one graph.** TypeScript imports resolve through relative paths, workspace
+  packages (the `name` in `package.json`) and re-exports; a JSX element is a call of its component.
 - **Diff between commits.** Nodes and edges are marked added, removed, changed or changed inside, so a diff reads
   top-down by opening only what is marked. Show narrows the graph to the changes and their neighbours.
 - **Flowcharts.** A method opens as a flowchart of its calls, branches, loops, returns and throws. For a changed
@@ -52,19 +55,24 @@ the diff of the last commit. Run `archflow` without arguments for every option.
 
 ## Modules
 
-| Module   | Content                                                                          |
-|----------|----------------------------------------------------------------------------------|
-| `core`   | model, extraction (JavaParser), linking, views, diff, git (JGit), viewer data    |
-| `cli`    | the command line                                                                 |
-| `viewer` | the page: HTML, CSS, JavaScript and the vendored Cytoscape.js and ELK            |
-| `plugin` | the IntelliJ Platform plugin                                                     |
+| Module   | Content                                                                                    |
+|----------|--------------------------------------------------------------------------------------------|
+| `core`   | model, extraction (JavaParser, tree-sitter), linking, views, diff, git (JGit), viewer data |
+| `cli`    | the command line                                                                           |
+| `viewer` | the page: HTML, CSS, JavaScript and the vendored Cytoscape.js and ELK                      |
+| `plugin` | the IntelliJ Platform plugin                                                               |
 
 ## Limitations
 
 - Calls are resolved from the source set alone, as far as declared types go: there is no classpath and no
   compilation. A call that cannot be resolved stays in the graph as unresolved.
 - A method whose name changes shows as removed and added.
-- Only Java sources are read.
+- Java, TypeScript (`.ts`, `.tsx`) and JavaScript (`.js`, `.jsx`, `.mjs`) are read. A call between languages stays
+  external.
+- In TypeScript, CommonJS (`require`, `module.exports`) and `paths` aliases of `tsconfig.json` are not resolved, a
+  type the compiler would infer is unknown, and a class implements an interface only through `implements`.
+- TypeScript is parsed by tree-sitter, whose native libraries are bundled for Windows x64, Linux and macOS (x64 and
+  arm64).
 
 ## License
 

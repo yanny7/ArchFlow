@@ -1,7 +1,8 @@
 # Archflow
 
-Archflow shows the architecture of a Java codebase as one interactive graph with levels, and how that architecture
-changed between two commits. It is a core library, a command line, a web viewer and an IntelliJ plugin.
+Archflow shows the architecture of a Java, TypeScript or JavaScript codebase as one interactive graph with levels, and
+how that architecture changed between two commits. It is a core library, a command line, a web viewer and an
+IntelliJ plugin.
 
 ## Commands
 
@@ -19,7 +20,10 @@ changed between two commits. It is a core library, a command line, a web viewer 
 
 - Java 25 for every module; IntelliJ IDEA 2026.3 (build 263) is the IDE target and the plugin's `since-build`.
 - Gradle 9 wrapper, multi-module, Groovy DSL; the IntelliJ Platform Gradle Plugin 2.x builds `plugin`.
-- JavaParser (extraction), JGit (git), Gson (JSON), JUnit (tests), pinned in `gradle/libs.versions.toml`.
+- JavaParser (Java extraction), tree-sitter-ng with the TypeScript and TSX grammars (TypeScript and JavaScript
+  extraction), JGit (git), Gson (JSON), JUnit (tests), pinned in `gradle/libs.versions.toml`.
+- tree-sitter-ng loads native libraries from its jars (Windows x64, Linux and macOS on x64 and arm64) through JNI;
+  the tests and the CLI run with `--enable-native-access=ALL-UNNAMED`.
 - Cytoscape.js, ELK (elkjs) and cytoscape-elk are vendored in `viewer/src/main/resources/.../lib`, so the plugin works
   offline; their versions and licenses are in `THIRD_PARTY.md` next to them.
 
@@ -36,7 +40,9 @@ changed between two commits. It is a core library, a command line, a web viewer 
 - **Resolution goes as far as declared types.** The linker resolves a call from the source set alone: imports,
   supertypes, the declared types of fields, locals and parameters, and the return types of the source set's methods.
   There is no classpath and no compilation. Of several overloads, a call takes the first whose parameters accept the
-  argument types it knows.
+  argument types it knows. In TypeScript, imports resolve relative paths, workspace packages (the `name` and entry of a
+  `package.json`), re-exports and `export =`; a local is typed by its annotation, by `new`, `as` or by the declared
+  return type of a source function.
 - **Unknown is a value, not a failure.** A call that cannot be resolved stays in the model as unresolved, and a call
   into code outside the source set stays as external. Extraction of the rest goes on.
 - **One extractor for every commit.** The working copy and the history go through the same code.
@@ -62,6 +68,11 @@ changed between two commits. It is a core library, a command line, a web viewer 
     hold names as written, never resolved targets, because a target depends on other files.
   - `lang.java.link`: the linker turns the facts of a source set into a model (`TypeIndex`, `CallResolver`,
     `Linker`).
+  - `lang.ts.extract`: tree-sitter parses `.ts` with the TypeScript grammar and `.tsx`, `.js`, `.jsx`, `.mjs` with the
+    TSX grammar. One query captures every node the extractor reads; the captures nest by their byte ranges into a
+    small tree (`Syntax`) that is walked in Java, because each JNI call on a node costs about 2 µs. `package.json`
+    files are facts too (their `name` and entry).
+  - `lang.ts.link`: `TsIndex` (modules, workspace packages, scopes, exports, hierarchy), `CallResolver`, `TsLinker`.
   - `view` and `diff` work on models only. `json` serialises a model. `git` reads sources through JGit. `history`
     caches facts and models and builds the architecture log. `present` turns models into the viewer's JSON
     (`ViewerData`).
@@ -72,6 +83,14 @@ changed between two commits. It is a core library, a command line, a web viewer 
     record's component accessors are methods even when not written.
   - Edges: call, dependency, and override from a method to each method it overrides or implements. A call through an
     interface or a superclass targets the declared method; views carry it on to the overriding methods.
+  - TypeScript: a directory is a package (`src/app`), a file a module with its path as id (`src/app/view.tsx`), a
+    namespace a module in it; a class, interface, enum or type alias is a type (`src/app/view.tsx.View`). A method's id
+    is `name()` without parameters, since TypeScript has no overloads: `constructor()`, `get x()`, `set x()`, module
+    code and static fields `<clinit>()`, instance fields `<instance-init>()`. A const or class field initialised with
+    a function, also inside a call (`memo(() => …)`), is a method. A nested function is part of the flow around it
+    and a call of it is no step. A JSX element of a component (capitalised or `A.B`) is a call: of a function, or of
+    a class's `render()`. A call through an interface targets its method; `new` of a class without a constructor
+    targets the class. A dependency between a node and its own container is left out.
   - A lambda or method reference implements the one abstract method of a source interface when its target type shows
     in the syntax: a field or local initialised with it, directly or as an argument of the initializer's call, or a
     `return` of a method returning that type. A method reference then overrides the interface method; a lambda becomes
@@ -119,8 +138,10 @@ changed between two commits. It is a core library, a command line, a web viewer 
   selected box counts with everything inside it. Loading a diff of other commits than the shown ones switches to
   Changes and neighbours.
 - Tests: the language of a file decides whether it is a test (`Language.isTest`); in Java, a type or method from a
-  source set whose name holds `test` (`src/test`, `src/integrationTest`) is a test. Unless Tests is ticked, tests, boxes holding only tests, and their edges and changes are hidden, and a box changed
-  inside only by hidden tests is not marked.
+  source set whose name holds `test` (`src/test`, `src/integrationTest`) is a test; in TypeScript and JavaScript, a
+  file under a `test`, `tests`, `__tests__` or `__mocks__` directory or named `*.test.*` or `*.spec.*`. Unless Tests
+  is ticked, tests, boxes holding only tests, and their edges and changes are hidden, and a box changed inside only by
+  hidden tests is not marked.
 - Nodes cannot be dragged; a drag anywhere pans. Expanding keeps the zoom and holds the toggled node in place.
   Selections form a trail with undo and redo (buttons top right, Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y).
 - Source: Ctrl+click, F4 or the Source button opens a node, or an edge with one place; a click on an edge lists its
@@ -154,7 +175,8 @@ changed between two commits. It is a core library, a command line, a web viewer 
   the editable working copy, with an empty side where the file does not exist, scrolled to the line on the From side
   for a removed node or edge and on the To side otherwise. A file that is the same on both sides opens as its source,
   with a note in the status bar.
-- With To on the working copy, a saved `.java` file under the project rebuilds the model after 1.5 s.
+- With To on the working copy, a saved source file (or `package.json`) under the project rebuilds the model after
+  1.5 s.
 - "Show in Archflow" (editor menu) and Follow caret call `archflowReveal`: the page selects an edge used on that line
   (a call, a field type or an import), else the innermost node holding the line, else the type of the file. A
   declaration line selects its method or type. Lines are exact for the working copy, or when the editor text equals
@@ -169,7 +191,8 @@ changed between two commits. It is a core library, a command line, a web viewer 
 
 ## Tests
 
-- Fixtures are small Java sources in `core/src/test/resources/fixtures/<name>`. A test compares a text dump of a model,
+- Fixtures are small Java sources in `core/src/test/resources/fixtures/<name>`, TypeScript ones in
+  `fixtures/ts/<name>`. A test compares a text dump of a model,
   a projection, a diff or viewer data with the expected lines, one line per source line.
 
 ## Not supported
@@ -181,5 +204,8 @@ changed between two commits. It is a core library, a command line, a web viewer 
 - A method whose name changes shows as removed and added; only a changed parameter list is paired.
 - In the flowchart of a changed method, a changed arm condition shows as one arm removed and one added, an implicit
   `else` of the old version is not drawn, and a removed step after a new `return` or `throw` has no arrow into it.
+- In TypeScript: CommonJS (`require`, `module.exports`), `paths` aliases of `tsconfig.json`, types the compiler infers
+  (a local initialised by an unknown expression, a destructured local, an index signature), a class implementing an
+  interface without `implements`, and the members of an object literal outside a method.
 - Kotlin sources, data flow (where values are defined and used), rules checked against the model, and `@Arch`
   annotations naming nodes are not implemented.

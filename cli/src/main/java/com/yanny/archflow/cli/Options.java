@@ -18,7 +18,7 @@ record Options(String command, List<String> revisions, Path repo, List<String> p
               html [REV | FROM TO] a page with every view of REV, or of the working copy, or of the diff FROM TO
             options:
               --repo DIR           the git repository (default: the current directory)
-              --path PREFIX        a path prefix of the sources to read, repeatable (default: every .java file)
+              --path PREFIX        a path prefix of the sources to read, repeatable (default: every source file)
               --view NAME          outline, all-functions or dependencies (default: outline)
               --min-lines N        the smallest method the outline shows (default: 10)
               --external           show calls into code outside the sources

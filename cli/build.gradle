@@ -11,4 +11,5 @@ dependencies {
 application {
     applicationName = 'archflow'
     mainClass = 'com.yanny.archflow.cli.Main'
+    applicationDefaultJvmArgs = ['--enable-native-access=ALL-UNNAMED']
 }
