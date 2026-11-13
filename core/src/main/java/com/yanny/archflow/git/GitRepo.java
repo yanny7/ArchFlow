@@ -158,9 +158,14 @@ public final class GitRepo implements AutoCloseable {
         }
     }
 
+    public String workingFile(String path) throws IOException {
+        Path file = workTree().resolve(path);
+        return Files.isRegularFile(file) ? new String(Files.readAllBytes(file), StandardCharsets.UTF_8) : null;
+    }
+
     private static String readFile(Path file) {
         try {
-            return Files.readString(file);
+            return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

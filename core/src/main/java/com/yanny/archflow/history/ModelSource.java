@@ -71,12 +71,7 @@ public final class ModelSource {
     }
 
     public Model workingCopy() throws IOException {
-        return link(files(git::workingCopySources, this::workingFile));
-    }
-
-    private String workingFile(String path) throws IOException {
-        Path file = git.workTree().resolve(path);
-        return Files.isRegularFile(file) ? Files.readString(file) : null;
+        return link(files(git::workingCopySources, git::workingFile));
     }
 
     private List<SourceFile> files(Lister lister, Reader reader) throws IOException {
