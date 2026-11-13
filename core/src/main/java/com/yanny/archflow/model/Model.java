@@ -32,11 +32,20 @@ public record Model(List<Node> nodes, List<Edge> edges, Map<String, List<Step>> 
         Map<String, List<Step>> flows = new HashMap<>();
         List<Site> sites = new ArrayList<>();
         for (Model model : models) {
-            model.nodes().forEach(node -> nodes.putIfAbsent(node.id(), node));
+            for (Node node : model.nodes()) {
+                Node other = nodes.putIfAbsent(node.id(), node);
+                if (other != null && !(other.kind() == NodeKind.PACKAGE && node.kind() == NodeKind.PACKAGE)) {
+                    throw new IllegalStateException("Two languages declare " + node.id() + ": " + place(other) + " and " + place(node));
+                }
+            }
             edges.addAll(model.edges());
             flows.putAll(model.flows());
             sites.addAll(model.sites());
         }
         return new Model(List.copyOf(nodes.values()), edges, flows, sites);
+    }
+
+    private static String place(Node node) {
+        return node.location() == null ? node.kind().name().toLowerCase() : node.location().file() + ":" + node.location().line();
     }
 }

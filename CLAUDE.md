@@ -70,7 +70,8 @@ IntelliJ plugin.
     call `C` is the language's own `CallFact`), their conversion to steps (`ModelBuilder.steps`) and how calls and
     dependencies become edges and sites (`ModelBuilder.call`, `depend`: a dependency between a node and a node inside
     it is left out). `ModelSource` links each language's files alone and merges the models (`Model.merge`); a call
-    between languages stays external.
+    between languages stays external. Two languages may share a package; any other node id that two languages make
+    is an error naming both places, since merging them would mix two units.
   - `lang.java.extract` and `lang.java.facts`: the extractor (JavaParser) turns one file into syntax facts. Facts
     hold names as written, never resolved targets, because a target depends on other files.
   - `lang.java.link`: the linker turns the facts of a source set into a model (`TypeIndex`, `CallResolver`,
@@ -151,7 +152,8 @@ IntelliJ plugin.
 - **Performance.** A commit's sources come from git objects; the working copy is never checked out. Facts are cached
   by file content in memory and on disk (`FactCache`, `facts/` next to the models, one Java-serialised file per
   file content and `FORMAT`, so every fact record is `Serializable`), models by commit and sources (bump
-  `ModelSource.FORMAT` as its comment says). Sources that are not valid UTF-8 are decoded with replacement
+  `ModelSource.FORMAT` as its comment says) on disk, and in memory only the last two (a diff's From and To). The
+  architecture log keeps only the previous commit's model and projection. Sources that are not valid UTF-8 are decoded with replacement
   characters, in commits and in the working copy alike.
 
 ## Viewer

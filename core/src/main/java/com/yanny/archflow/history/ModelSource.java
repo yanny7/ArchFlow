@@ -17,8 +17,8 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -34,7 +34,12 @@ public final class ModelSource {
     private final Sources sources;
     private final Path cacheDir;
     private final FactCache facts;
-    private final Map<String, Model> models = new HashMap<>();
+    private final Map<String, Model> models = new LinkedHashMap<>(4, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, Model> eldest) {
+            return size() > 2;
+        }
+    };
 
     public ModelSource(GitRepo git, List<String> paths, Path cacheDir) {
         this(git, Sources.of(paths), cacheDir);

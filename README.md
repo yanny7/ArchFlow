@@ -71,7 +71,8 @@ the diff of the last commit. Run `archflow` without arguments for every option.
   compilation. A call that cannot be resolved stays in the graph as unresolved.
 - A method whose name changes shows as removed and added.
 - Java, TypeScript (`.ts`, `.tsx`), JavaScript (`.js`, `.jsx`, `.mjs`) and Ada (`.ads`, `.adb`) are read. A call
-  between languages stays external.
+  between languages stays external. Two languages may share a package name, but a module, type or method that two
+  languages declare under the same name stops the build with both places; narrow the source paths to avoid it.
 - In Ada, a call is matched to an overload by the number of its arguments and the types of those that are typed
   locals; a parameterless function called without a name prefix is found only when it is not shadowed by a local; a
   call through an access-to-subprogram value is unknown. Without `--project`, a unit name that two files declare is
