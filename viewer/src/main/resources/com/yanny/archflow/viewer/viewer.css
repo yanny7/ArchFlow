@@ -107,6 +107,24 @@ button:disabled { cursor: default; opacity: 0.5; }
 fieldset { border: 1px solid var(--border); border-radius: 4px; padding: 4px 8px; }
 fieldset label { margin-right: 10px; white-space: nowrap; }
 .buttons { display: flex; gap: 6px; flex-wrap: wrap; }
+.show { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.segmented { display: inline-flex; }
+.segmented button:first-child { border-radius: 4px 0 0 4px; }
+.segmented button:last-child { border-radius: 0 4px 4px 0; border-left: 0; }
+.segmented button.on { background: var(--link); border-color: var(--link); color: var(--bg); }
+.search { position: relative; }
+#search { width: 100%; box-sizing: border-box; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--border);
+  border-radius: 4px; padding: 3px 8px; }
+#search-results { position: absolute; left: 0; right: 0; top: 100%; z-index: 4; max-height: 320px; overflow: auto;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 4px; }
+#search-results li { padding: 3px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#search-results li.active, #search-results li:hover { background: var(--bg); }
+#search-results .path { color: var(--muted); margin-left: 6px; font-size: 11px; }
+#details-actions { margin-bottom: 6px; }
+#empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted);
+  pointer-events: none; padding: 24px; text-align: center; }
+#tip { right: auto; z-index: 2; max-width: 520px; }
+#tip a { font-weight: bold; }
 ol { list-style: none; margin: 0; padding: 0; }
 #changes li, #details-flow li { padding: 1px 0; white-space: pre-wrap; word-break: break-all; font-family: ui-monospace, monospace; font-size: 12px; }
 #changes li { cursor: pointer; }
@@ -169,3 +187,4 @@ a:hover { text-decoration: underline; }
 .swatch.removed line + polygon { fill: var(--removed); }
 .swatch.changed line { stroke: var(--changed); }
 .swatch.changed line + polygon { fill: var(--changed); }
+#menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }

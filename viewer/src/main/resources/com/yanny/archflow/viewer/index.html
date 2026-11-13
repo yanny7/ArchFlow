@@ -15,17 +15,20 @@
   <label class="row">View
     <select id="view"></select>
   </label>
-  <label class="row">Show
-    <select id="lens">
-      <option value="all">Everything</option>
-      <option value="review">Changes and neighbours</option>
-      <option value="detail">Selection and neighbours</option>
-    </select>
-  </label>
+  <div class="row show">Show
+    <span class="segmented">
+      <button id="show-all" type="button" title="Every node of the view">All</button><button id="show-picked" type="button" title="Only the picked nodes">Picked</button>
+    </span>
+    <button id="pick-changes" type="button" title="Pick the changed nodes and the ends of changed edges">Changes</button>
+    <button id="pick-clear" type="button" title="Pick nothing">Clear</button>
+  </div>
+  <div class="row search">
+    <input id="search" type="search" placeholder="Find a node" autocomplete="off" spellcheck="false">
+    <ol id="search-results" hidden></ol>
+  </div>
   <label class="row"><input id="tests" type="checkbox"> Tests</label>
   <fieldset id="kinds" class="row"><legend>Edges</legend></fieldset>
   <div class="row buttons">
-    <button id="expand-changes" type="button">Open changes</button>
     <button id="collapse" type="button">Collapse all</button>
     <button id="fit" type="button">Fit</button>
   </div>
@@ -38,6 +41,7 @@
     <h2 id="details-name"></h2>
     <div id="details-note" hidden></div>
     <div id="details-meta"></div>
+    <div id="details-actions" class="buttons"></div>
     <button id="details-chart" type="button" hidden>Flowchart</button>
     <ol id="details-flow"></ol>
   </section>
@@ -49,6 +53,8 @@
 <main id="stage">
   <div id="graph"></div>
   <div id="message" hidden></div>
+  <div id="empty" hidden>Nothing is picked. Find a node, take the Changes, or right click a node in All.</div>
+  <div id="tip" class="floating" hidden></div>
   <div id="chart" hidden>
     <div id="chart-bar"><button id="chart-back" type="button">← Back</button> <span id="chart-title"></span></div>
     <div id="chart-graph"></div>
@@ -69,7 +75,7 @@
       <li><svg class="swatch" viewBox="0 0 40 16"><path d="M2,2 H38 V9 Q38,14 33,14 H7 Q2,14 2,9 Z" class="module"/></svg>module: Ada package, TypeScript file</li>
       <li><svg class="swatch" viewBox="0 0 40 16"><rect x="2" y="2" width="36" height="12" rx="4" class="type"/></svg>type</li>
       <li><svg class="swatch" viewBox="0 0 40 16"><rect x="2" y="2" width="36" height="12" rx="6"/></svg>method</li>
-      <li><svg class="swatch" viewBox="0 0 40 16"><rect x="2" y="2" width="36" height="12" rx="4" class="type"/><text x="20" y="11" class="count">[n]</text></svg>closed node with n children, double click opens it</li>
+      <li><svg class="swatch" viewBox="0 0 40 16"><rect x="2" y="2" width="36" height="12" rx="4" class="type"/><text x="20" y="11" class="count">[n]</text></svg>closed node with n shown children, double click opens it</li>
       <li><svg class="swatch" viewBox="0 0 40 16"><rect x="2" y="2" width="36" height="12" rx="4" class="type chosen"/></svg>selected node: full border</li>
     </ul>
     <h3>Edges</h3>
@@ -79,7 +85,7 @@
       <li><svg class="swatch dependency" viewBox="0 0 40 16"><line x1="2" y1="8" x2="31" y2="8"/><polygon points="29,3 38,8 29,13 32,8"/></svg>type or module uses another</li>
       <li><svg class="swatch thick" viewBox="0 0 40 16"><line x1="2" y1="8" x2="31" y2="8"/><polygon points="31,4 38,8 31,12"/></svg>several edges merged into one</li>
       <li><svg class="swatch faded" viewBox="0 0 40 16"><line x1="2" y1="8" x2="31" y2="8"/><polygon points="31,4 38,8 31,12"/></svg>outside the last opened node</li>
-      <li><svg class="swatch highlight" viewBox="0 0 40 16"><line x1="2" y1="8" x2="31" y2="8"/><polygon points="31,4 38,8 31,12"/></svg>edge of the selected node, or of the picked change</li>
+      <li><svg class="swatch highlight" viewBox="0 0 40 16"><line x1="2" y1="8" x2="31" y2="8"/><polygon points="31,4 38,8 31,12"/></svg>edge of the selected node, of the picked change, or under the mouse (its ends link to them, double click shows both)</li>
     </ul>
     <div id="legend-diff">
     <h3>Changes</h3>

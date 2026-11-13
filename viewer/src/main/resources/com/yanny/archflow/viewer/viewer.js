@@ -26,8 +26,12 @@
     const elkWorker = startElkWorker();
     let layouts = 0;
 
-    const state = {data: null, graph: null, byId: new Map(), children: new Map(), expanded: new Set(), kinds: new Set(), selected: null, partner: null, change: false, focus: null, lens: 'all', shown: null, tests: false, hidden: new Set(), calm: new Set(),
-        loads: 0, loading: false, ticket: 0, reveals: 0, details: new Map(), sites: new Map()};
+    const state = {data: null, graph: null, byId: new Map(), children: new Map(), expanded: new Set(), kinds: new Set(), selected: null, partner: null, change: false, focus: null, shown: null, tests: false, hidden: new Set(), calm: new Set(),
+        loads: 0, loading: false, ticket: 0, reveals: 0, details: new Map(), sites: new Map(),
+        picking: false, picked: new Set(), pickChanges: false, edgesOf: new Map()};
+    const SEARCH_RESULTS = 30;
+    const TIP_DELAY = 400;
+    const found = {items: [], active: -1};
     const queries = {next: 0, waiting: new Map()};
     let source = null;
     const measure = document.createElement('canvas').getContext('2d');
@@ -80,6 +84,13 @@
             openChart(id);
         }
     });
+    cy.on('dbltap', 'edge', event => zoomTo(event.target.source().union(event.target.target())));
+    cy.on('mouseover', 'edge', event => showTip(event.target));
+    cy.on('mouseout', 'edge', () => hideTip(false));
+    cy.on('viewport', () => hideTip(true));
+    const tip = document.getElementById('tip');
+    tip.addEventListener('mouseenter', () => clearTimeout(tip.timer));
+    tip.addEventListener('mouseleave', () => hideTip(false));
     document.getElementById('chart-back').addEventListener('click', closeChart);
     document.getElementById('details-chart').addEventListener('click', () => openChart(state.selected));
     document.getElementById('undo').addEventListener('click', () => stepTrail(-1));
@@ -98,19 +109,25 @@
         }
     });
     document.getElementById('view').addEventListener('change', event => showView(Number(event.target.value)));
-    document.getElementById('expand-changes').addEventListener('click', () => expandChanges(false));
     document.getElementById('open-anyway').addEventListener('click', () => {
         const action = warned;
         hideWarning();
         action();
     });
-    document.getElementById('lens').addEventListener('change', event => setLens(event.target.value));
+    document.getElementById('show-all').addEventListener('click', () => setPicking(false));
+    document.getElementById('show-picked').addEventListener('click', () => setPicking(true));
+    document.getElementById('pick-changes').addEventListener('click', () => pickChanges());
+    document.getElementById('pick-clear').addEventListener('click', () => changePicked(new Set(), [], FIT));
+    document.getElementById('search').addEventListener('input', () => search());
+    document.getElementById('search').addEventListener('keydown', event => searchKey(event));
+    document.getElementById('search').addEventListener('blur', () => setTimeout(() => {
+        document.getElementById('search-results').hidden = true;
+    }, 200));
     document.getElementById('tests').addEventListener('change', event => {
         state.tests = event.target.checked;
         hideTests();
         renderChanges();
-        renderLens();
-        applyLens(true);
+        updateShown();
         render();
         select(available(state.selected) ? state.selected : null, available(state.partner) ? state.partner : null, state.change);
     });
@@ -140,7 +157,7 @@
         window.archflowMessage(null);
         const compared = data.beforeCommit + ' ' + data.commit;
         if (data.beforeCommit && (!state.data || state.data.beforeCommit + ' ' + state.data.commit !== compared)) {
-            state.lens = 'review';
+            state.pickChanges = true;
         }
         state.data = data;
         queries.waiting.clear();
@@ -175,7 +192,15 @@
             if (!target) {
                 return;
             }
-            if (target.id !== state.selected || target.partner !== state.partner) {
+            const ends = [target.id, target.partner].filter(Boolean);
+            const missing = state.picking && !ends.every(isShown);
+            if (missing && following) {
+                return;
+            }
+            if (missing) {
+                include(ends);
+            }
+            if (missing || target.id !== state.selected || target.partner !== state.partner) {
                 if (!following) {
                     closeChart();
                     record(target.id, target.partner, target.forced);
@@ -254,6 +279,7 @@
         state.sites = new Map();
         state.byId = new Map(graph.nodes.map(node => [node.id, node]));
         state.children = new Map();
+        state.edgesOf = new Map();
         for (const node of graph.nodes) {
             const parent = parentOf(node.id);
             if (parent) {
@@ -263,20 +289,31 @@
                 state.children.get(parent).push(node.id);
             }
         }
+        for (const edge of graph.edges) {
+            [edge.from, edge.to].forEach(end => {
+                if (!state.edgesOf.has(end)) {
+                    state.edgesOf.set(end, []);
+                }
+                state.edgesOf.get(end).push(edge);
+            });
+        }
         state.kinds = new Set(DEFAULT_KINDS[graph.view] || EDGE_KINDS);
         hideTests();
         state.expanded = new Set([...state.expanded].filter(id => state.byId.has(id)));
         state.focus = state.expanded.has(state.focus) ? state.focus : null;
-        if (state.expanded.size === 0) {
-            autoExpand();
-        }
+        state.picked = new Set([...state.picked].filter(id => state.byId.has(id)));
         renderKinds();
         renderChanges();
-        renderLens();
-        if (!applyLens(false)) {
-            state.lens = 'all';
-            renderLens();
-            applyLens(true);
+        const changed = state.pickChanges ? changedNodes() : new Set();
+        state.pickChanges = false;
+        if (changed.size > 0) {
+            state.picking = true;
+            state.picked = changed;
+            changed.forEach(id => ancestors(id).forEach(ancestor => state.expanded.add(ancestor)));
+        }
+        updateShown();
+        if (state.expanded.size === 0) {
+            autoExpand();
         }
         cy.elements().remove();
         render(FIT);
@@ -325,10 +362,10 @@
     }
 
     function autoExpand() {
-        let level = state.graph.nodes.filter(node => !parentOf(node.id) && available(node.id)).map(node => node.id);
+        let level = state.graph.nodes.filter(node => !parentOf(node.id) && isShown(node.id)).map(node => node.id);
         while (level.length === 1 && state.children.has(level[0])) {
             state.expanded.add(level[0]);
-            level = state.children.get(level[0]).filter(available);
+            level = state.children.get(level[0]).filter(isShown);
         }
     }
 
@@ -427,79 +464,142 @@
         const id = element.isEdge() ? element.source().id() : element.id();
         const partner = element.isEdge() ? element.target().id() : null;
         record(id, partner, false);
-        if (state.lens === 'detail') {
-            reveal(id, partner, false);
-        } else {
-            select(id, partner, false);
-        }
+        select(id, partner, false);
     }
 
-    function setLens(lens) {
-        const previous = state.lens;
-        state.lens = lens;
-        if (!applyLens(false)) {
-            state.lens = previous;
-            renderLens();
+    function changedNodes() {
+        const found = new Set();
+        state.graph.nodes.filter(node => node.change && node.change !== 'inside' && available(node.id)).forEach(node => found.add(node.id));
+        state.graph.edges.filter(edge => edge.change && state.kinds.has(edge.kind) && availableEdge(edge)).forEach(edge => {
+            found.add(edge.from);
+            found.add(edge.to);
+        });
+        return found;
+    }
+
+    function updateShown() {
+        renderShow();
+        if (!state.picking) {
+            state.shown = null;
+            document.getElementById('empty').hidden = true;
             return;
         }
-        render(FIT);
-    }
-
-    function renderLens() {
-        const picker = document.getElementById('lens');
-        const review = picker.querySelector('option[value="review"]');
-        review.disabled = changes().length === 0;
-        if (review.disabled && state.lens === 'review') {
-            state.lens = 'all';
-        }
-        picker.value = state.lens;
-    }
-
-    function applyLens(confirmed) {
-        const shown = lensNodes();
-        if (shown && shown.size > OPEN_LIMIT && !confirmed) {
-            const lens = state.lens;
-            const name = document.querySelector('#lens option[value="' + lens + '"]').text;
-            warn(name + ' shows ' + shown.size + ' nodes, the layout may take a while.', () => {
-                state.lens = lens;
-                renderLens();
-                applyLens(true);
-                render(FIT, true);
-            });
-            return false;
-        }
+        const shown = new Set();
+        const add = id => {
+            if (!shown.has(id) && available(id)) {
+                shown.add(id);
+                (state.children.get(id) || []).forEach(add);
+            }
+        };
+        state.picked.forEach(add);
+        [...state.picked].filter(available).forEach(id => ancestors(id).forEach(ancestor => shown.add(ancestor)));
         state.shown = shown;
-        if (shown) {
-            shown.forEach(id => ancestors(id).forEach(ancestor => state.expanded.add(ancestor)));
-        }
-        return true;
+        document.getElementById('empty').hidden = shown.size > 0;
     }
 
-    function lensNodes() {
-        const core = new Set();
-        if (state.lens === 'review') {
-            state.graph.nodes.filter(node => node.change && node.change !== 'inside' && available(node.id)).forEach(node => core.add(node.id));
-            state.graph.edges.filter(edge => edge.change && state.kinds.has(edge.kind) && availableEdge(edge)).forEach(edge => {
-                core.add(edge.from);
-                core.add(edge.to);
-            });
-        } else if (state.lens === 'detail' && state.selected) {
-            [state.selected, state.partner].filter(Boolean).forEach(id => core.add(id));
-        } else {
-            return null;
+    function renderShow() {
+        document.getElementById('show-all').classList.toggle('on', !state.picking);
+        document.getElementById('show-picked').classList.toggle('on', state.picking);
+        const changes = document.getElementById('pick-changes');
+        changes.hidden = !state.data || !state.data.beforeCommit;
+        changes.disabled = !state.graph || changedNodes().size === 0;
+    }
+
+    function setPicking(picking) {
+        if (picking !== state.picking) {
+            state.picking = picking;
+            updateShown();
+            record(state.selected, state.partner, state.change);
+            render(FIT);
         }
-        const inCore = id => core.has(id) || ancestors(id).some(ancestor => core.has(ancestor));
-        const shown = new Set(state.graph.nodes.filter(node => available(node.id) && inCore(node.id)).map(node => node.id));
-        for (const edge of state.graph.edges.filter(availableEdge)) {
-            if (state.kinds.has(edge.kind) && inCore(edge.from)) {
-                shown.add(edge.to);
-            }
-            if (state.kinds.has(edge.kind) && inCore(edge.to)) {
-                shown.add(edge.from);
+    }
+
+    function pickChanges() {
+        const changed = changedNodes();
+        changePicked(changed, [...changed], FIT);
+    }
+
+    function include(ids) {
+        ids.forEach(id => state.picked.add(id));
+        updateShown();
+    }
+
+    function changePicked(picked, open, keep) {
+        state.picking = true;
+        state.picked = picked;
+        open.forEach(id => ancestors(id).forEach(ancestor => state.expanded.add(ancestor)));
+        updateShown();
+        if (state.selected && !isShown(state.selected)) {
+            state.selected = null;
+            state.partner = null;
+        }
+        if (state.partner && !isShown(state.partner)) {
+            state.partner = null;
+        }
+        record(state.selected, state.partner, state.change);
+        render(keep);
+        select(state.selected, state.partner, state.change);
+    }
+
+    function neighbours(id, incoming) {
+        const inside = new Set();
+        const visit = node => {
+            inside.add(node);
+            (state.children.get(node) || []).forEach(visit);
+        };
+        visit(id);
+        const found = new Set();
+        for (const node of inside) {
+            for (const edge of state.edgesOf.get(node) || []) {
+                const near = incoming ? edge.to : edge.from;
+                const far = incoming ? edge.from : edge.to;
+                if (near === node && !inside.has(far) && state.kinds.has(edge.kind) && availableEdge(edge)) {
+                    found.add(far);
+                }
             }
         }
-        [...shown].forEach(id => ancestors(id).forEach(ancestor => shown.add(ancestor)));
-        return shown;
+        return [...found].filter(other => !state.picking || !isShown(other));
+    }
+
+    function directions() {
+        if (!state.kinds.has('dependency')) {
+            return ['callers', 'callees'];
+        }
+        return state.kinds.size === 1 ? ['users', 'used'] : ['incoming', 'outgoing'];
+    }
+
+    function nodeActions(id) {
+        const [incoming, outgoing] = directions();
+        const callers = neighbours(id, true);
+        const callees = neighbours(id, false);
+        const actions = [
+            {text: 'Show only this', enabled: true, run: () => changePicked(new Set([id]), [id], {center: [id]})},
+            {text: 'Add ' + incoming + ' (' + callers.length + ')', enabled: callers.length > 0, run: () => addNeighbours(id, callers)},
+            {text: 'Add ' + outgoing + ' (' + callees.length + ')', enabled: callees.length > 0, run: () => addNeighbours(id, callees)}
+        ];
+        if (state.picking) {
+            actions.push({text: 'Remove', enabled: true, run: () => removePicked(id)});
+        }
+        return actions;
+    }
+
+    function addNeighbours(id, ids) {
+        const picked = state.picking ? new Set(state.picked) : new Set([id]);
+        ids.forEach(other => picked.add(other));
+        changePicked(picked, state.picking ? [] : [id], {anchor: id});
+    }
+
+    function removePicked(id) {
+        const picked = new Set([...state.picked].filter(member => member !== id && !contains(id, member)));
+        const chain = [...ancestors(id), id];
+        const holder = chain.findIndex(node => picked.has(node));
+        if (holder >= 0) {
+            picked.delete(chain[holder]);
+            for (let i = holder; i < chain.length - 1; i++) {
+                (state.children.get(chain[i]) || []).filter(child => child !== chain[i + 1]).forEach(child => picked.add(child));
+            }
+        }
+        changePicked(picked, [], {});
     }
 
     function isShown(id) {
@@ -600,6 +700,8 @@
             if (state.children.has(node.id)) {
                 items.push(menuItem(state.expanded.has(node.id) ? 'Collapse' : 'Expand', () => toggle(node.id), true));
             }
+            items.push(separator());
+            nodeActions(node.id).forEach(action => items.push(menuItem(action.text, action.run, action.enabled)));
             showMenu(items, position);
             return;
         }
@@ -641,6 +743,10 @@
         return button;
     }
 
+    function separator() {
+        return document.createElement('hr');
+    }
+
     function siteLabel(site) {
         return (site.kind + ' ' + short(site.text)).trim();
     }
@@ -652,6 +758,121 @@
     function closeMenu() {
         pendingMenu = null;
         document.getElementById('menu').hidden = true;
+    }
+
+    function showTip(edge) {
+        clearTimeout(tip.timer);
+        cy.elements('.hover').removeClass('hover');
+        edge.union(edge.source()).union(edge.target()).addClass('hover');
+        const end = node => {
+            const link = document.createElement('a');
+            link.textContent = label(state.byId.get(node.id()));
+            link.title = short(node.id());
+            link.addEventListener('click', () => {
+                hideTip(true);
+                go(node.id(), null, false);
+            });
+            return link;
+        };
+        const count = edge.data('count');
+        tip.replaceChildren(end(edge.source()), ' → ', end(edge.target()),
+            ' · ' + count + ' ' + edge.data('kind') + (count === 1 ? '' : (edge.data('kind') === 'dependency' ? ' edges' : 's')));
+        tip.hidden = false;
+        const middle = edge.renderedMidpoint();
+        const stage = document.getElementById('stage');
+        tip.style.left = Math.max(PADDING, Math.min(middle.x + 12, stage.clientWidth - tip.offsetWidth - PADDING)) + 'px';
+        tip.style.top = Math.max(PADDING, Math.min(middle.y + 12, stage.clientHeight - tip.offsetHeight - PADDING)) + 'px';
+    }
+
+    function hideTip(now) {
+        clearTimeout(tip.timer);
+        const hide = () => {
+            tip.hidden = true;
+            cy.elements('.hover').removeClass('hover');
+        };
+        if (now) {
+            hide();
+        } else {
+            tip.timer = setTimeout(hide, TIP_DELAY);
+        }
+    }
+
+    function search() {
+        const list = document.getElementById('search-results');
+        const text = document.getElementById('search').value.trim().toLowerCase();
+        found.items = [];
+        found.active = -1;
+        if (!text || !state.graph) {
+            list.hidden = true;
+            return;
+        }
+        const scored = [];
+        for (const node of state.graph.nodes) {
+            if (available(node.id)) {
+                const name = label(node).toLowerCase();
+                const score = name === text ? 0 : name.startsWith(text) ? 1 : name.includes(text) ? 2 : node.id.toLowerCase().includes(text) ? 3 : -1;
+                if (score >= 0) {
+                    scored.push({node, score, length: name.length});
+                }
+            }
+        }
+        scored.sort((a, b) => a.score - b.score || a.length - b.length);
+        found.items = scored.slice(0, SEARCH_RESULTS).map(entry => entry.node);
+        found.active = found.items.length > 0 ? 0 : -1;
+        const items = found.items.map(node => {
+            const item = document.createElement('li');
+            const path = document.createElement('span');
+            path.className = 'path';
+            path.textContent = node.kind + ' ' + short(node.id);
+            item.append(label(node), path);
+            item.addEventListener('mousedown', event => {
+                event.preventDefault();
+                chooseFound(node.id);
+            });
+            return item;
+        });
+        if (scored.length > SEARCH_RESULTS) {
+            const more = document.createElement('li');
+            more.className = 'path';
+            more.textContent = '… ' + (scored.length - SEARCH_RESULTS) + ' more, type more of the name';
+            items.push(more);
+        }
+        if (items.length === 0) {
+            const none = document.createElement('li');
+            none.className = 'path';
+            none.textContent = 'No node found';
+            items.push(none);
+        }
+        list.replaceChildren(...items);
+        list.hidden = false;
+        markFound();
+    }
+
+    function markFound() {
+        [...document.getElementById('search-results').children].forEach((item, index) => item.classList.toggle('active', index === found.active));
+    }
+
+    function searchKey(event) {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            const step = event.key === 'ArrowDown' ? 1 : -1;
+            found.active = Math.max(0, Math.min(found.items.length - 1, found.active + step));
+            markFound();
+        } else if (event.key === 'Enter' && found.active >= 0) {
+            event.preventDefault();
+            chooseFound(found.items[found.active].id);
+        } else if (event.key === 'Escape') {
+            document.getElementById('search-results').hidden = true;
+        }
+    }
+
+    function chooseFound(id) {
+        document.getElementById('search-results').hidden = true;
+        if (state.picking && !isShown(id)) {
+            include([id]);
+        }
+        closeChart();
+        go(id, null, false);
     }
 
     function locate(found, exact) {
@@ -683,16 +904,12 @@
         state.selected = id;
         state.partner = partner;
         state.change = change;
-        const recentred = state.lens === 'detail' && applyLens(false);
-        if (state.lens === 'detail' && !recentred) {
-            select(id, partner, change);
-            return;
-        }
         const closed = ends.flatMap(ancestors).filter(ancestor => !state.expanded.has(ancestor));
-        if (closed.length > 0 || change || recentred) {
+        const missing = ends.some(end => cy.getElementById(end).empty());
+        if (closed.length > 0 || change || missing) {
             closed.forEach(ancestor => state.expanded.add(ancestor));
             state.focus = parentOf(id);
-            render(recentred ? FIT : {center: ends});
+            render({center: ends});
         } else {
             zoomTo(ends.reduce((collection, end) => collection.union(cy.getElementById(end)), cy.collection()));
         }
@@ -705,16 +922,20 @@
 
     function record(id, partner, change) {
         const current = trail.entries[trail.index];
-        if (current && current.id === id && current.partner === partner && current.change === change) {
+        if (current && current.id === id && current.partner === partner && current.change === change && sameShow(current)) {
             return;
         }
         trail.entries.splice(trail.index + 1);
-        trail.entries.push({id, partner, change});
+        trail.entries.push({id, partner, change, picking: state.picking, picked: [...state.picked]});
         if (trail.entries.length > TRAIL_LENGTH) {
             trail.entries.shift();
         }
         trail.index = trail.entries.length - 1;
         renderTrail();
+    }
+
+    function sameShow(entry) {
+        return entry.picking === state.picking && entry.picked.length === state.picked.size && entry.picked.every(id => state.picked.has(id));
     }
 
     function stepTrail(delta) {
@@ -724,30 +945,24 @@
         }
         trail.index += delta;
         renderTrail();
-        if (state.byId.has(entry.id)) {
-            reveal(entry.id, state.byId.has(entry.partner) ? entry.partner : null, entry.change);
+        if (sameShow(entry)) {
+            if (state.byId.has(entry.id)) {
+                reveal(entry.id, state.byId.has(entry.partner) ? entry.partner : null, entry.change);
+            }
+            return;
         }
+        state.picking = entry.picking;
+        state.picked = new Set(entry.picked.filter(id => state.byId.has(id)));
+        updateShown();
+        const ends = [entry.id, entry.partner].filter(id => id && state.byId.has(id) && isShown(id));
+        ends.flatMap(ancestors).forEach(ancestor => state.expanded.add(ancestor));
+        render(ends.length > 0 ? {center: ends} : FIT);
+        select(ends[0] || null, ends[1] || null, entry.change);
     }
 
     function renderTrail() {
         document.getElementById('undo').disabled = trail.index <= 0;
         document.getElementById('redo').disabled = trail.index >= trail.entries.length - 1;
-    }
-
-    function expandChanges(confirmed) {
-        const opened = new Set(state.expanded);
-        for (const node of state.graph.nodes) {
-            if (node.change && node.change !== 'inside' && available(node.id)) {
-                ancestors(node.id).forEach(ancestor => opened.add(ancestor));
-            }
-        }
-        const visible = state.graph.nodes.filter(node => available(node.id) && ancestors(node.id).every(ancestor => opened.has(ancestor))).length;
-        if (visible > OPEN_LIMIT && confirmed !== true) {
-            warn('Opening all changes shows ' + visible + ' nodes, the layout may take a while.', () => expandChanges(true));
-            return;
-        }
-        state.expanded = opened;
-        render(FIT, true);
     }
 
     function cheapStyleCache() {
@@ -872,7 +1087,7 @@
             entry.changes.add(edge.change || 'same');
         }
         for (const [key, edge] of edges) {
-            elements.set(key, {group: 'edges', data: {id: key, kind: edge.kind, source: edge.source, target: edge.target, width: Math.min(1 + Math.log2(edge.count), 5)},
+            elements.set(key, {group: 'edges', data: {id: key, kind: edge.kind, source: edge.source, target: edge.target, count: edge.count, width: Math.min(1 + Math.log2(edge.count), 5)},
                 classes: [edge.kind, edgeChange(edge.changes), inFocus(edge) ? null : 'background'].filter(Boolean).join(' ')});
         }
         update(elements);
@@ -1013,6 +1228,14 @@
             return;
         }
         document.getElementById('details-chart').hidden = !node.chart;
+        document.getElementById('details-actions').replaceChildren(...nodeActions(id).map(action => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = action.text;
+            button.disabled = !action.enabled;
+            button.addEventListener('click', action.run);
+            return button;
+        }));
         document.getElementById('details-name').textContent = label(node);
         const meta = document.getElementById('details-meta');
         meta.replaceChildren();
@@ -1039,6 +1262,7 @@
 
     function renderEdgeDetails(ticket) {
         document.getElementById('details-chart').hidden = true;
+        document.getElementById('details-actions').replaceChildren();
         document.getElementById('details-name').textContent = label(state.byId.get(state.selected)) + ' → ' + label(state.byId.get(state.partner));
         const edges = pickedEdges();
         document.getElementById('details-meta').replaceChildren(edges.length + (edges.length === 1 ? ' edge' : ' edges'));
@@ -1205,8 +1429,9 @@
                 } else {
                     state.kinds.delete(kind);
                 }
-                applyLens(true);
+                updateShown();
                 render();
+                select(state.selected, state.partner, state.change);
             });
             const labelElement = document.createElement('label');
             labelElement.append(box, ' ' + kind);
@@ -1224,12 +1449,17 @@
             const item = document.createElement('li');
             item.className = change.change;
             item.textContent = short(change.text);
-            item.addEventListener('click', () => go(change.target, change.to || null, Boolean(change.to)));
+            item.addEventListener('click', () => {
+                const ends = [change.target, change.to].filter(Boolean);
+                if (state.picking && !ends.every(isShown)) {
+                    include(ends);
+                }
+                go(change.target, change.to || null, Boolean(change.to));
+            });
             return item;
         }));
         document.getElementById('changes-count').textContent = '(' + shown.length + ')';
         document.getElementById('changes-section').hidden = shown.length === 0;
-        document.getElementById('expand-changes').hidden = shown.length === 0;
     }
 
     function textWidth(text, size) {
@@ -1305,7 +1535,10 @@
             ...changes.map(change => ({selector: 'edge.background.' + change,
                 style: {'line-color': color('--' + change + '-2'), 'target-arrow-color': color('--' + change + '-2')}})),
             {selector: 'edge.highlight', style: {'opacity': 1, 'z-compound-depth': 'top',
-                'underlay-color': color('--link'), 'underlay-opacity': HALO, 'underlay-padding': 2}}
+                'underlay-color': color('--link'), 'underlay-opacity': HALO, 'underlay-padding': 2}},
+            {selector: 'edge.hover', style: {'opacity': 1, 'z-compound-depth': 'top', 'line-color': color('--link'), 'target-arrow-color': color('--link'),
+                'underlay-color': color('--link'), 'underlay-opacity': HALO, 'underlay-padding': 3}},
+            {selector: 'node.hover', style: {'border-color': color('--link'), 'border-width': BORDER.chosen}}
         ];
     }
 

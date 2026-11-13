@@ -184,10 +184,20 @@ IntelliJ plugin.
   the dark one); an unselected node and a faded edge take the secondary shade (step 3, or 5 of the dark palette).
   Node fills take step 1: a type blue, a module purple (with rounded bottom corners), a package grey.
 - The last expanded node is the focus: edges that neither start nor end inside it fade.
-- Show: Everything, Changes and neighbours (the changed nodes and the ends of changed edges) or Selection and
-  neighbours (picking a neighbour moves the centre). Neighbours are one edge away over the enabled edge kinds; a
-  selected box counts with everything inside it. Loading a diff of other commits than the shown ones switches to
-  Changes and neighbours.
+- Show: All, or Picked: a set of nodes the user builds, which survives switching between the two. A picked box
+  counts with everything inside it; the ancestors of picked nodes show as boxes whose `[n]` counts only shown
+  children. Changes picks the changed nodes and the ends of changed edges and opens their boxes; Clear picks nothing.
+  A node's actions (right click and the details): Show only this; Add callers / callees (users / used with only
+  dependency edges, incoming / outgoing with mixed kinds), the neighbours one edge away over the enabled kinds that
+  are not shown yet, with their count; Remove (a node inside a picked box splits the box into its other children).
+  Added neighbours open no box, so they gather in the nearest closed box and their edges merge. Find, a node chosen
+  from the change list, and "Show in Archflow" add the node to Picked; Follow caret only selects a node already
+  shown. Loading a diff of other commits than the shown ones picks its changes. Neighbours and counts are computed
+  in the page from the view's edges (a visibility filter).
+- Find searches the names and ids of the view's nodes (exact name, then prefix, then part of the name, then of the
+  id) and reveals the chosen one.
+- An edge under the mouse is highlighted with its two ends and a tip names them as links (go to the node) with the
+  number of merged edges; a double click on an edge zooms to both ends.
 - Tests: the language of a file decides whether it is a test (`Language.isTest`); in Java, a type or method from a
   source set whose name holds `test` (`src/test`, `src/integrationTest`) is a test; in TypeScript and JavaScript, a
   file under a `test`, `tests`, `__tests__` or `__mocks__` directory or named `*.test.*` or `*.spec.*`; in Ada, a file
@@ -195,7 +205,8 @@ IntelliJ plugin.
   is ticked, tests, boxes holding only tests, and their edges and changes are hidden, and a box changed inside only by
   hidden tests is not marked.
 - Nodes cannot be dragged; a drag anywhere pans. Expanding keeps the zoom and holds the toggled node in place.
-  Selections form a trail with undo and redo (buttons top right, Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y).
+  Selections and changes of Show form one trail with undo and redo (buttons top right, Ctrl+Z, Ctrl+Shift+Z or
+  Ctrl+Y). A right click selects without moving the view.
 - Source: Ctrl+click, F4 or the Source button opens a node, or an edge with one place; a click on an edge lists its
   places in the details; a right click offers places and node actions. In a diff, a changed node or edge (and each of
   its places in the details) opens the diff of its file instead; the right click on a changed node still offers its
@@ -204,8 +215,7 @@ IntelliJ plugin.
   Its boxes take the change colors by border, like nodes; a throw is an octagon.
 - Layout: ELK lays out only the visible part, in a web worker (on the page's thread when no worker starts); a newer
   layout cancels an older one, and a render changes only the elements that appear or go. Any render of over 1000 nodes
-  (Everything with many boxes open, Open changes, Show) asks first; a loaded diff whose Changes and neighbours would
-  exceed it opens on Everything and offers it. Nothing animates continuously, since every frame redraws the whole
+  (All with many boxes open, a large Picked set) asks first. Nothing animates continuously, since every frame redraws the whole
   canvas.
 - Cytoscape's style cache is cleared only for the restyled element and its edges (`cheapStyleCache`), so a style on a
   box must never change what its contents inherit (visibility, opacity, display).
