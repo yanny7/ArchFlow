@@ -204,6 +204,9 @@ IntelliJ plugin.
   commit, From (none or a commit), To (working copy or a commit), source path prefixes, Project (a `.gpr`) and its
   scenario (`NAME=VALUE …`), `minLines`, Show and Follow caret. Single commit hides From and compares To with its
   first parent, or the working copy with HEAD.
+- `ArchflowPanel` runs the builds and listens to the IDE (saved files, the caret); `ArchflowToolbar` holds the fields
+  and turns them into a selection (the settings parse the scenario); `ViewerBridge` owns the JCEF browser, the page's
+  hooks and the scripts sent to it.
 - The project is picked from a filtered popup of the repository's project files that their language offers (GNAT
   projects that are not abstract), listed in the background when the tool window opens; the project fields are hidden
   in a repository without one.
