@@ -1,6 +1,8 @@
 package com.yanny.archflow.lang.ts.facts;
 
-public sealed interface Receiver {
+import java.io.Serializable;
+
+public sealed interface Receiver extends Serializable {
     record Implicit() implements Receiver {
     }
 

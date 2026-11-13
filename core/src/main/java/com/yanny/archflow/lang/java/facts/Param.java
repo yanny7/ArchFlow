@@ -1,4 +1,6 @@
 package com.yanny.archflow.lang.java.facts;
 
-public record Param(String name, TypeRef type, boolean varargs) {
+import java.io.Serializable;
+
+public record Param(String name, TypeRef type, boolean varargs) implements Serializable {
 }

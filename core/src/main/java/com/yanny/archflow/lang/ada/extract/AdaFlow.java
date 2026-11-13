@@ -282,29 +282,17 @@ final class AdaFlow {
         if (elseStart >= 0) {
             parts.add(new Part(null, elseStart, elseEnd));
         }
-        steps(syn.within(condition)).forEach(out::add);
-        out.add(new FlowFact.Branch(syn.line, null, arms(syn, parts, 0)));
-    }
-
-    private List<FlowFact.Arm> arms(Syn syn, List<Part> parts, int from) {
         List<FlowFact.Arm> arms = new ArrayList<>();
-        for (int k = from; k < parts.size(); k++) {
-            Part part = parts.get(k);
+        for (Part part : parts) {
             if (part.condition() == null) {
                 arms.add(new FlowFact.Arm(null, steps(range(syn, part.start(), part.end()))));
-                break;
+            } else {
+                steps(syn.within(part.condition())).forEach(out::add);
+                arms.add(new FlowFact.Arm(syntax.collapsed(part.condition()),
+                        part.start() < 0 ? List.of() : steps(range(syn, part.start(), part.end()))));
             }
-            List<Syn> conditionSteps = syn.within(part.condition());
-            if (k > from && !conditionSteps.isEmpty()) {
-                List<FlowFact> otherwise = steps(conditionSteps);
-                otherwise.add(new FlowFact.Branch(syntax.line(part.condition()), null, arms(syn, parts, k)));
-                arms.add(new FlowFact.Arm(null, otherwise));
-                break;
-            }
-            arms.add(new FlowFact.Arm(syntax.collapsed(part.condition()),
-                    part.start() < 0 ? List.of() : steps(range(syn, part.start(), part.end()))));
         }
-        return arms;
+        out.add(new FlowFact.Branch(syn.line, null, arms));
     }
 
     private static List<Syn> range(Syn syn, int start, int end) {

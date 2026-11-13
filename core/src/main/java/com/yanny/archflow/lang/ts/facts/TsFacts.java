@@ -1,5 +1,7 @@
 package com.yanny.archflow.lang.ts.facts;
 
-public sealed interface TsFacts permits ModuleFacts, PackageFacts {
+import java.io.Serializable;
+
+public sealed interface TsFacts extends Serializable permits ModuleFacts, PackageFacts {
     String file();
 }

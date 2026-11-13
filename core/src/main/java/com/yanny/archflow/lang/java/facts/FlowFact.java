@@ -1,8 +1,9 @@
 package com.yanny.archflow.lang.java.facts;
 
+import java.io.Serializable;
 import java.util.List;
 
-public sealed interface FlowFact {
+public sealed interface FlowFact extends Serializable {
     int line();
 
     record Call(int line, Receiver receiver, String name, List<Receiver> args, String text) implements FlowFact {
@@ -21,7 +22,7 @@ public sealed interface FlowFact {
         }
     }
 
-    record Arm(String condition, List<FlowFact> facts) {
+    record Arm(String condition, List<FlowFact> facts) implements Serializable {
         public Arm {
             facts = List.copyOf(facts);
         }

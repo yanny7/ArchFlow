@@ -2,6 +2,7 @@ package com.yanny.archflow.lang.ada.facts;
 
 import com.yanny.archflow.model.Location;
 
+import java.io.Serializable;
 import java.util.List;
 
 public record SubprogramFacts(String name, List<Param> params, String result, Location location, boolean body,
@@ -14,6 +15,6 @@ public record SubprogramFacts(String name, List<Param> params, String result, Lo
         flow = List.copyOf(flow);
     }
 
-    public record Param(String name, String type, boolean defaulted) {
+    public record Param(String name, String type, boolean defaulted) implements Serializable {
     }
 }

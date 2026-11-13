@@ -1,8 +1,9 @@
 package com.yanny.archflow.lang.java.facts;
 
+import java.io.Serializable;
 import java.util.List;
 
-public record TypeRef(String name, List<TypeRef> args, int dims, int line) {
+public record TypeRef(String name, List<TypeRef> args, int dims, int line) implements Serializable {
     public TypeRef {
         args = List.copyOf(args);
     }

@@ -1,4 +1,6 @@
 package com.yanny.archflow.lang.ts.facts;
 
-public record VariableFacts(String name, TypeRef type, Receiver inferred) {
+import java.io.Serializable;
+
+public record VariableFacts(String name, TypeRef type, Receiver inferred) implements Serializable {
 }

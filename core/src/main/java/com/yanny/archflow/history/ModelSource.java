@@ -25,7 +25,7 @@ import java.util.Map;
 
 public final class ModelSource {
     // Bump on any change to extraction, linking or the model: cached models are never invalidated otherwise.
-    public static final int FORMAT = 6;
+    public static final int FORMAT = 7;
 
     private interface Lister {
         List<SourceFile> list(List<String> paths, List<String> extensions) throws IOException;
@@ -46,7 +46,7 @@ public final class ModelSource {
     }
 
     public ModelSource(GitRepo git, Sources sources, Path cacheDir) {
-        this(git, sources, cacheDir, new FactCache());
+        this(git, sources, cacheDir, new FactCache(cacheDir == null ? null : cacheDir.resolve("facts")));
     }
 
     public ModelSource(GitRepo git, Sources sources, Path cacheDir, FactCache facts) {

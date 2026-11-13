@@ -143,7 +143,10 @@ IntelliJ plugin.
   identical steps. An unpaired step is added or removed and stands in the flow where it was; a paired branch or loop
   with such a step inside is changed inside.
 - **Performance.** A commit's sources come from git objects; the working copy is never checked out. Facts are cached
-  by file content, models by commit and source roots (bump `ModelSource.FORMAT` as its comment says).
+  by file content in memory and on disk (`FactCache`, `facts/` next to the models, one Java-serialised file per
+  file content and `FORMAT`, so every fact record is `Serializable`), models by commit and sources (bump
+  `ModelSource.FORMAT` as its comment says). Sources that are not valid UTF-8 are decoded with replacement
+  characters, in commits and in the working copy alike.
 
 ## Viewer
 
@@ -215,8 +218,9 @@ IntelliJ plugin.
   (a call, a field type or an import), else the innermost node holding the line, else the type of the file. A
   declaration line selects its method or type. Lines are exact for the working copy, or when the editor text equals
   the file in the To commit; otherwise only the type is selected. Following the caret leaves the trail as it is.
-- Settings (paths, Ada project, scenario, `minLines`, follow caret) are in `.idea/archflow.xml`; models are cached in
-  the IDE's system directory. The platform's `slf4j` is used, so the plugin bundles none.
+- Settings (paths, Ada project, scenario, `minLines`, follow caret) are in `.idea/archflow.xml`; models and facts are
+  cached in `archflow/` of the IDE's system directory, which File → Invalidate Caches deletes
+  (`ArchflowCachesInvalidator`). The platform's `slf4j` is used, so the plugin bundles none.
 
 ## README
 

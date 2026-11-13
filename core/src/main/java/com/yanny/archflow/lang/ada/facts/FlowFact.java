@@ -1,10 +1,11 @@
 package com.yanny.archflow.lang.ada.facts;
 
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-public sealed interface FlowFact {
+public sealed interface FlowFact extends Serializable {
     int line();
 
     record Call(int line, List<String> path, String receiverType, List<String> argTypes, String text, boolean certain) implements FlowFact {
@@ -20,7 +21,7 @@ public sealed interface FlowFact {
         }
     }
 
-    record Arm(String condition, List<FlowFact> facts) {
+    record Arm(String condition, List<FlowFact> facts) implements Serializable {
         public Arm {
             facts = List.copyOf(facts);
         }

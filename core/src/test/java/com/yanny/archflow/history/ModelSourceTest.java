@@ -93,7 +93,10 @@ class ModelSourceTest {
             try (GitRepo git = new GitRepo(repo.dir())) {
                 Model built = new ModelSource(git, List.of(), cache).commit(commit);
                 try (var files = Files.list(cache)) {
-                    assertEquals(1, files.count());
+                    assertEquals(1, files.filter(Files::isRegularFile).count());
+                }
+                try (var facts = Files.walk(cache.resolve("facts"))) {
+                    assertEquals(1, facts.filter(file -> file.toString().endsWith(".bin")).count());
                 }
                 assertEquals(built, new ModelSource(git, List.of(), cache).commit(commit));
             }

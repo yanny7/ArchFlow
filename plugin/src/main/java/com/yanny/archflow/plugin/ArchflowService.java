@@ -30,7 +30,7 @@ public final class ArchflowService implements Disposable {
     private GitRepo git;
     private ModelSource source;
     private Sources sources;
-    private final FactCache facts = new FactCache();
+    private final FactCache facts = new FactCache(ArchflowCachesInvalidator.cacheDir().resolve("facts"));
 
     public ArchflowService(Project project) {
         this.project = project;
@@ -101,7 +101,7 @@ public final class ArchflowService implements Disposable {
 
     private ModelSource source(Sources sources) throws IOException {
         if (source == null || !sources.equals(this.sources)) {
-            source = new ModelSource(git(), sources, Path.of(PathManager.getSystemPath(), "archflow"), facts);
+            source = new ModelSource(git(), sources, ArchflowCachesInvalidator.cacheDir(), facts);
             this.sources = sources;
         }
         return source;

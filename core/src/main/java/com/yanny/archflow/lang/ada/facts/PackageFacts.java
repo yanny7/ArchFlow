@@ -2,6 +2,7 @@ package com.yanny.archflow.lang.ada.facts;
 
 import com.yanny.archflow.model.Location;
 
+import java.io.Serializable;
 import java.util.List;
 
 public record PackageFacts(String name, boolean body, boolean generic, Location location, List<Declaration> declarations,

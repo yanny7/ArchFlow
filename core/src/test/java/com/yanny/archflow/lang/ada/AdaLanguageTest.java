@@ -51,13 +51,11 @@ class AdaLanguageTest {
                         14 loop for I in 1 .. Times
                           15 if
                             X > 1.0
+                            X < 0.0
+                              18 throw Constraint_Error
                             else
-                              17 if
-                                X < 0.0
-                                  18 throw Constraint_Error
-                                else
-                                  20 call Shapes.Circles.Shape#Area(Shape)
-                                  20 call external Ada.Text_IO.Put_Line
+                              20 call Shapes.Circles.Shape#Area(Shape)
+                              20 call external Ada.Text_IO.Put_Line
                         23 loop while X > 0.0
                         26 switch Times
                           case 0 | 1
