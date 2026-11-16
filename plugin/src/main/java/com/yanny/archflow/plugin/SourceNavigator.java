@@ -106,8 +106,11 @@ final class SourceNavigator {
     }
 
     private static VirtualFile light(String name, String commit, String text) {
-        LightVirtualFile light = new LightVirtualFile(name + " @ " + ArchflowService.shortId(commit),
-                FileTypeManager.getInstance().getFileTypeByFileName(name), text);
+        int dot = name.lastIndexOf('.');
+        String title = dot > 0
+                ? name.substring(0, dot) + " @ " + ArchflowService.shortId(commit) + name.substring(dot)
+                : name + " @ " + ArchflowService.shortId(commit);
+        LightVirtualFile light = new LightVirtualFile(title, FileTypeManager.getInstance().getFileTypeByFileName(name), text);
         light.setWritable(false);
         return light;
     }
