@@ -117,7 +117,7 @@ public final class ArchflowService implements Disposable {
         session.graph(View.OUTLINE);
         long id = sessions.incrementAndGet();
         shown = new Shown(id, session);
-        return new Built(ViewerData.json(session.summary(id, projects)), sources.project());
+        return new Built(ViewerData.json(session.summary(id, projects, ArchflowSettings.of(project).getState().exclude)), sources.project());
     }
 
     private ViewerData.Projects projects(Sources sources, String beforeCommit, String afterCommit) throws IOException {

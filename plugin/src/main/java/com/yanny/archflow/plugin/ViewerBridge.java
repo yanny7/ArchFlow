@@ -27,6 +27,7 @@ final class ViewerBridge implements Disposable {
     private final JBCefJSQuery diffQuery;
     private final JBCefJSQuery query;
     private final JBCefJSQuery projectQuery;
+    private final JBCefJSQuery excludeQuery;
     private final List<String> pending = new ArrayList<>();
     private boolean loaded;
 
@@ -59,6 +60,14 @@ final class ViewerBridge implements Disposable {
         projectQuery.addHandler(request -> {
             String[] parts = request.split("\n", -1);
             ApplicationManager.getApplication().invokeLater(() -> projectChosen.accept(parts[0], Boolean.parseBoolean(parts[1])),
+                    project.getDisposed());
+            return null;
+        });
+        excludeQuery = JBCefJSQuery.create((JBCefBrowserBase) browser);
+        Disposer.register(this, excludeQuery);
+        excludeQuery.addHandler(request -> {
+            List<String> exclude = request.isEmpty() ? List.of() : List.of(request.split("\n"));
+            ApplicationManager.getApplication().invokeLater(() -> ArchflowSettings.of(project).getState().exclude = new ArrayList<>(exclude),
                     project.getDisposed());
             return null;
         });
@@ -105,6 +114,7 @@ final class ViewerBridge implements Disposable {
                 + query.inject("id + '\\n' + session + '\\n' + request") + "};");
         execute("window.archflowProject = function (project, reveal) {"
                 + projectQuery.inject("project + '\\n' + Boolean(reveal)") + "};");
+        execute("window.archflowExclude = function (exclude) {" + excludeQuery.inject("exclude.join('\\n')") + "};");
         applyTheme();
         loaded = true;
         pending.forEach(this::execute);

@@ -69,11 +69,11 @@ public final class ViewerSession {
         this.options = options;
     }
 
-    public Data summary(long session, ViewerData.Projects projects) {
-        return new Data(title, commit, beforeCommit, views(), session, null, null, null, projects);
+    public Data summary(long session, ViewerData.Projects projects, List<String> exclude) {
+        return new Data(title, commit, beforeCommit, views(), session, null, null, null, projects, List.copyOf(exclude));
     }
 
-    public synchronized Data embedded() {
+    public synchronized Data embedded(List<String> exclude) {
         Map<String, Graph> graphs = new LinkedHashMap<>();
         Map<String, Map<String, Details>> details = new LinkedHashMap<>();
         Map<String, Map<String, List<GraphSite>>> sites = new LinkedHashMap<>();
@@ -92,7 +92,7 @@ public final class ViewerSession {
             details.put(name(view), viewDetails);
             sites.put(name(view), viewSites);
         }
-        return new Data(title, commit, beforeCommit, views(), null, graphs, details, sites, null);
+        return new Data(title, commit, beforeCommit, views(), null, graphs, details, sites, null, List.copyOf(exclude));
     }
 
     public synchronized String answer(String requestJson) {

@@ -53,7 +53,7 @@ IntelliJ plugin.
 - **Same input, same bytes.** A model is serialised in a stable order, so a model is cached by commit forever.
 - **Core computes, the viewer shows.** `core` computes every view, diff, flow, flowchart and place in the code, and is
   tested there. The viewer's own graph logic is only the mapping of edges to the nearest visible ancestors and the
-  visibility filters (focus, Show and Tests).
+  visibility filters (focus, Show, Tests and Excluded).
 - **Bad architecture is raised, not worked around.** When code turns into spaghetti or a design costs time or memory,
   it is pointed out with a proposal before the work goes on.
 
@@ -170,9 +170,9 @@ IntelliJ plugin.
 - The page receives everything as JSON and knows no Java. Hooks: `archflowLoad(data)`, `archflowTheme(theme)`,
   `archflowMessage(text)`, `archflowReveal(file, line, exact, following)`, `archflowAnswer(id, result)`,
   `archflowElsewhere(file, project, projects)`; the host may provide `archflowOpen(file, line, commit)`,
-  `archflowDiff(file, line, before, after, removed)`, `archflowQuery(id, session, request)` and
-  `archflowProject(project, reveal)`. Data reaches the page through `ViewerPage.parse` (a `JSON.parse` of a string
-  literal).
+  `archflowDiff(file, line, before, after, removed)`, `archflowQuery(id, session, request)`,
+  `archflowProject(project, reveal)` and `archflowExclude(exclude)`. Data reaches the page through `ViewerPage.parse`
+  (a `JSON.parse` of a string literal).
 - The page reads its data from one source with four asynchronous questions: the graph of a view (nodes without flow,
   edges without places, changes), the flow and flowchart of a node, the places of edges, and what a line of a file
   locates. A page from `archflow html` embeds every answer (`ViewerSession.embedded`) and locates nothing; in the
@@ -226,6 +226,13 @@ IntelliJ plugin.
   under a `test`, `tests` or `testsuite` directory or a unit named `test_*`, `*_test` or `*_tests`. Unless Tests
   is ticked, tests, boxes holding only tests, and their edges and changes are hidden, and a box changed inside only by
   hidden tests is not marked.
+- Excluded: a list of node ids (`data.exclude`, then kept by the page) hides like Tests each node it names with
+  everything inside it; an entry that is no node of the view hides the ids under it (`org.apache` hides
+  `org.apache.commons` when no node `org.apache` exists, as Java packages nest only through packages with sources), and
+  `*` matches any text of the whole id. A node's right click excludes it (with Undo in the bar), the sidebar lists the
+  entries (an entry that matches nothing in the view is struck through), adds one by hand and shows the excluded nodes
+  for a while; the Changes heading counts the changes inside excluded nodes. Each change of the list goes to
+  `archflowExclude(exclude)`. The model is not changed, so names still resolve through excluded code.
 - Nodes cannot be dragged; a drag anywhere pans. Expanding keeps the zoom and holds the toggled node in place.
   Selections and changes of Show form one trail with undo and redo (buttons top right, Ctrl+Z, Ctrl+Shift+Z or
   Ctrl+Y). A right click selects without moving the view.
@@ -290,8 +297,8 @@ IntelliJ plugin.
   the file. A
   declaration line selects its method or type. Lines are exact for the working copy, or when the editor text equals
   the file in the To commit; otherwise only the type is selected. Following the caret leaves the trail as it is.
-- Settings (paths, project, scenario, `minLines`, follow caret) are in `.idea/archflow.xml`; models and facts are
-  cached in `archflow/` of the IDE's system directory, which File → Invalidate Caches deletes
+- Settings (paths, project, scenario, `minLines`, follow caret, the excluded nodes) are in `.idea/archflow.xml`;
+  models and facts are cached in `archflow/` of the IDE's system directory, which File → Invalidate Caches deletes
   (`ArchflowCachesInvalidator`). The platform's `slf4j` is used, so the plugin bundles none.
 
 ## README

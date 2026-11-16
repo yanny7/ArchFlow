@@ -11,7 +11,7 @@ import java.util.Locale;
 import java.util.Map;
 
 record Options(String command, List<String> revisions, Path repo, List<String> paths, String project, Map<String, String> scenario,
-               View view, ViewOptions viewOptions, boolean json, Path cache, Path out) {
+               View view, ViewOptions viewOptions, boolean json, Path cache, Path out, List<String> exclude) {
     static final String USAGE = """
             usage: archflow <command> [options]
               model [REV]          the view of a commit, or of the working copy without REV
@@ -29,7 +29,9 @@ record Options(String command, List<String> revisions, Path repo, List<String> p
               --json               write the model as JSON (model only)
               --cache DIR          the cache of models (default: ~/.cache/archflow)
               --no-cache           build every model anew
-              --out FILE           the page html writes (default: archflow.html)""";
+              --out FILE           the page html writes (default: archflow.html)
+              --exclude ID         a node the page html writes hides with everything in it (a package, directory or
+                                   unit id; * matches any text), repeatable; the page can change the list""";
 
     static Options parse(String[] args) {
         if (args.length == 0) {
@@ -45,6 +47,7 @@ record Options(String command, List<String> revisions, Path repo, List<String> p
         boolean json = false;
         Path cache = defaultCache();
         Path out = Path.of("archflow.html");
+        List<String> exclude = new ArrayList<>();
         for (int i = 1; i < args.length; i++) {
             String arg = args[i];
             switch (arg) {
@@ -58,6 +61,7 @@ record Options(String command, List<String> revisions, Path repo, List<String> p
                 case "--cache" -> cache = Path.of(value(args, ++i, arg));
                 case "--no-cache" -> cache = null;
                 case "--out" -> out = Path.of(value(args, ++i, arg));
+                case "--exclude" -> exclude.add(value(args, ++i, arg));
                 default -> {
                     if (arg.startsWith("-X") && arg.indexOf('=') > 2) {
                         scenario.put(arg.substring(2, arg.indexOf('=')), arg.substring(arg.indexOf('=') + 1));
@@ -70,7 +74,7 @@ record Options(String command, List<String> revisions, Path repo, List<String> p
                 }
             }
         }
-        return new Options(args[0], revisions, repo, paths, project, scenario, view, viewOptions, json, cache, out);
+        return new Options(args[0], revisions, repo, paths, project, scenario, view, viewOptions, json, cache, out, exclude);
     }
 
     private static String value(String[] args, int index, String option) {

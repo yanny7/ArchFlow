@@ -23,6 +23,7 @@ public final class ArchflowSettings implements PersistentStateComponent<Archflow
         public int minLines = ViewOptions.DEFAULT.minLines();
         public boolean followCaret;
         public boolean singleCommit;
+        public List<String> exclude = new ArrayList<>();
 
         Sources sources() {
             Map<String, String> variables = new LinkedHashMap<>();

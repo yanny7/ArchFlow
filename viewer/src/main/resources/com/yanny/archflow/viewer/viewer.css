@@ -117,6 +117,16 @@ fieldset label { margin-right: 10px; white-space: nowrap; }
   border-radius: 4px; padding: 3px 8px; }
 #search-results { position: absolute; left: 0; right: 0; top: 100%; z-index: 4; max-height: 320px; overflow: auto;
   background: var(--panel); border: 1px solid var(--border); border-radius: 4px; }
+#excluded summary { cursor: pointer; }
+.excluded-show { display: block; margin: 4px 0; }
+#excluded-list { max-height: 120px; overflow: auto; }
+#excluded-list li { display: flex; align-items: center; gap: 4px; font-family: ui-monospace, monospace; font-size: 12px; }
+#excluded-list li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#excluded-list li.unused span { color: var(--muted); text-decoration: line-through; }
+#excluded-list button { border: 0; background: transparent; padding: 0 4px; color: var(--muted); }
+#exclude-input { width: 100%; margin-top: 4px; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--border);
+  border-radius: 4px; padding: 3px 8px; }
+#changes-excluded { font-weight: normal; font-size: 12px; }
 #search-results li { padding: 3px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #search-results li.active, #search-results li:hover { background: var(--bg); }
 #search-results .path { color: var(--muted); margin-left: 6px; font-size: 11px; }

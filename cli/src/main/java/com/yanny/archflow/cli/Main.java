@@ -110,7 +110,7 @@ public final class Main {
         }
         String name = options.repo().toAbsolutePath().normalize().getFileName().toString();
         String title = name + " " + (revisions.isEmpty() ? "working copy" : String.join(" → ", revisions));
-        ViewerData.Data data = new ViewerSession(title, beforeCommit, before, commit, after, options.viewOptions()).embedded();
+        ViewerData.Data data = new ViewerSession(title, beforeCommit, before, commit, after, options.viewOptions()).embedded(options.exclude());
         Files.writeString(options.out(), ViewerPage.html(ViewerData.json(data)));
         out.println(options.out().toAbsolutePath());
     }

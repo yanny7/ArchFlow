@@ -12,7 +12,7 @@ import java.util.Map;
 public final class ViewerData {
     public record Data(String title, String commit, String beforeCommit, List<String> views, Long session,
                        Map<String, Graph> graphs, Map<String, Map<String, Details>> details, Map<String, Map<String, List<GraphSite>>> sites,
-                       Projects projects) {
+                       Projects projects, List<String> exclude) {
     }
 
     public record Projects(String current, String previous, List<ProjectFiles> others) {

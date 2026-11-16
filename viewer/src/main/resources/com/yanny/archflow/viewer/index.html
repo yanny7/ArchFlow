@@ -27,6 +27,12 @@
     <ol id="search-results" hidden></ol>
   </div>
   <label class="row"><input id="tests" type="checkbox"> Tests</label>
+  <details id="excluded" class="row">
+    <summary>Excluded <span id="excluded-count"></span></summary>
+    <label class="excluded-show"><input id="show-excluded" type="checkbox"> Show excluded</label>
+    <ol id="excluded-list"></ol>
+    <input id="exclude-input" type="text" placeholder="Add a node id, * for any text" autocomplete="off" spellcheck="false">
+  </details>
   <fieldset id="kinds" class="row"><legend>Edges</legend></fieldset>
   <div class="row buttons">
     <button id="collapse" type="button">Collapse all</button>
@@ -42,7 +48,7 @@
     <ol id="details-flow"></ol>
   </section>
   <section id="changes-section">
-    <h2>Changes <span id="changes-count"></span></h2>
+    <h2>Changes <span id="changes-count"></span> <a id="changes-excluded" hidden></a></h2>
     <div id="projects" class="note" hidden></div>
     <ol id="changes"></ol>
   </section>

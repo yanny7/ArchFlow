@@ -27,6 +27,7 @@
     let layouts = 0;
 
     const state = {data: null, graph: null, byId: new Map(), children: new Map(), expanded: new Set(), kinds: new Set(), selected: null, partner: null, change: false, focus: null, shown: null, tests: false, hidden: new Set(), calm: new Set(),
+        exclude: null, showExcluded: false, excluded: new Set(), excludeUsed: new Set(),
         loads: 0, loading: false, ticket: 0, reveals: 0, details: new Map(), sites: new Map(),
         picking: false, picked: new Set(), pickedShown: new Set(), caret: null, pickChanges: false, edgesOf: new Map(), partial: new Map()};
     const REST = '\u0001rest';
@@ -164,11 +165,25 @@
     }, 200));
     document.getElementById('tests').addEventListener('change', event => {
         state.tests = event.target.checked;
-        hideTests();
-        renderChanges();
-        updateShown();
-        render();
-        select(available(state.selected) ? state.selected : null, available(state.partner) ? state.partner : null, state.change);
+        refilter();
+    });
+    document.getElementById('show-excluded').addEventListener('change', event => {
+        state.showExcluded = event.target.checked;
+        refilter();
+    });
+    document.getElementById('changes-excluded').addEventListener('click', () => {
+        state.showExcluded = true;
+        refilter();
+    });
+    document.getElementById('exclude-input').addEventListener('keydown', event => {
+        const entry = event.target.value.trim();
+        if (event.key === 'Enter' && entry) {
+            event.preventDefault();
+            event.target.value = '';
+            if (!state.exclude.includes(entry)) {
+                setExclude([...state.exclude, entry]);
+            }
+        }
     });
     document.getElementById('collapse').addEventListener('click', () => {
         state.expanded.clear();
@@ -208,6 +223,9 @@
             state.pickChanges = true;
         }
         state.data = data;
+        if (state.exclude === null) {
+            state.exclude = data.exclude || [];
+        }
         queries.waiting.clear();
         source = data.graphs ? embeddedSource(data) : hostSource(data.session);
         document.getElementById('title').textContent = data.title;
@@ -238,8 +256,20 @@
         }
         const ticket = ++state.reveals;
         source.locate(state.graph.view, file, line, exact).then(found => {
-            const target = ticket === state.reveals && !state.loading ? locate(found, exact) : null;
+            if (ticket !== state.reveals || state.loading) {
+                return;
+            }
+            const target = locate(found, exact);
             if (!target) {
+                const excluded = found && [...found.nodes, ...found.files].find(id => state.excluded.has(id));
+                if (excluded) {
+                    showNotice(short(excluded) + ' is excluded.', [{text: 'Show excluded', run: () => {
+                        hideNotice();
+                        state.showExcluded = true;
+                        refilter();
+                        window.archflowReveal(file, line, exact, following);
+                    }}]);
+                }
                 return;
             }
             const ends = [target.id, target.partner].filter(Boolean);
@@ -352,7 +382,8 @@
             });
         }
         state.kinds = new Set(DEFAULT_KINDS[graph.view] || EDGE_KINDS);
-        hideTests();
+        hideNodes();
+        renderExcluded();
         state.expanded = new Set([...state.expanded].filter(id => state.byId.has(id)));
         state.partial = new Map([...state.partial].filter(([box]) => state.expanded.has(box))
             .map(([box, chosen]) => [box, new Set([...chosen].filter(id => state.byId.has(id)))]));
@@ -485,27 +516,101 @@
         }
     }
 
-    function hideTests() {
+    function hideNodes() {
         state.hidden = new Set();
+        state.excluded = new Set();
+        state.excludeUsed = new Set();
         state.calm = new Set();
-        if (state.tests) {
-            return;
-        }
-        const visit = id => {
-            const children = (state.children.get(id) || []).map(visit);
-            const hidden = state.byId.get(id).test || (children.length > 0 && children.every(Boolean));
+        const matches = excludeMatcher();
+        const visit = (id, inherited) => {
+            const excluded = matches(id) || inherited;
+            const children = state.children.get(id) || [];
+            const hiddenChildren = children.map(child => visit(child, excluded));
+            const hidden = excluded || (!state.tests && state.byId.get(id).test) || (children.length > 0 && hiddenChildren.every(Boolean));
             if (hidden) {
                 state.hidden.add(id);
+                if (excluded || children.some(child => state.excluded.has(child))) {
+                    state.excluded.add(id);
+                }
             }
             return hidden;
         };
-        state.graph.nodes.filter(node => !parentOf(node.id)).forEach(node => visit(node.id));
+        state.graph.nodes.filter(node => !parentOf(node.id)).forEach(node => visit(node.id, false));
+        if (state.hidden.size === 0) {
+            return;
+        }
         const reasons = new Set();
         state.graph.nodes.filter(node => node.change && node.change !== 'inside' && available(node.id))
             .forEach(node => ancestors(node.id).forEach(ancestor => reasons.add(ancestor)));
         state.graph.edges.filter(edge => edge.change && availableEdge(edge))
             .forEach(edge => [edge.from, ...ancestors(edge.from)].forEach(id => reasons.add(id)));
         state.graph.nodes.filter(node => node.change === 'inside' && !reasons.has(node.id)).forEach(node => state.calm.add(node.id));
+    }
+
+    function excludeMatcher() {
+        if (state.showExcluded || state.exclude.length === 0) {
+            return () => false;
+        }
+        const exact = new Set(state.exclude.filter(entry => !entry.includes('*')));
+        const prefixes = [...exact].filter(entry => !state.byId.has(entry));
+        const patterns = state.exclude.filter(entry => entry.includes('*'))
+            .map(entry => ({entry, pattern: new RegExp('^' + entry.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$')}));
+        return id => {
+            const entry = exact.has(id) ? id
+                : prefixes.find(prefix => id.startsWith(prefix + '.') || id.startsWith(prefix + '/'))
+                || (patterns.find(({pattern}) => pattern.test(id)) || {}).entry;
+            if (entry) {
+                state.excludeUsed.add(entry);
+            }
+            return Boolean(entry);
+        };
+    }
+
+    function refilter() {
+        hideNodes();
+        renderExcluded();
+        renderChanges();
+        updateShown();
+        render();
+        select(available(state.selected) ? state.selected : null, available(state.partner) ? state.partner : null, state.change);
+    }
+
+    function setExclude(exclude) {
+        state.exclude = exclude;
+        if (typeof window.archflowExclude === 'function') {
+            window.archflowExclude(exclude);
+        }
+        refilter();
+    }
+
+    function exclude(id) {
+        const before = state.exclude;
+        setExclude([...before, id]);
+        showNotice('Excluded ' + id + '.', [{text: 'Undo', run: () => {
+            hideNotice();
+            setExclude(before);
+        }}]);
+    }
+
+    function renderExcluded() {
+        document.getElementById('show-excluded').checked = state.showExcluded;
+        document.getElementById('excluded-count').textContent = state.exclude.length === 0 ? ''
+            : '(' + state.exclude.length + (state.showExcluded ? ', shown' : '') + ')';
+        document.getElementById('excluded-list').replaceChildren(...state.exclude.map(entry => {
+            const text = document.createElement('span');
+            text.textContent = entry;
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.textContent = '×';
+            remove.title = 'Show it again';
+            remove.addEventListener('click', () => setExclude(state.exclude.filter(other => other !== entry)));
+            const item = document.createElement('li');
+            const unused = !state.showExcluded && !state.excludeUsed.has(entry);
+            item.classList.toggle('unused', unused);
+            item.title = unused ? 'Matches no node of this view' : '';
+            item.append(text, remove);
+            return item;
+        }));
     }
 
     function available(id) {
@@ -1020,6 +1125,10 @@
             }
             items.push(separator());
             nodeActions(node.id).forEach(action => items.push(menuItem(action.text, action.run, action.enabled)));
+            items.push(separator());
+            const excludeItem = menuItem('Exclude ' + label(node), () => exclude(node.id), !state.showExcluded);
+            excludeItem.title = state.showExcluded ? 'Excluded nodes are shown; untick Show excluded first' : 'Hide ' + node.id + ' and everything in it';
+            items.push(excludeItem);
             showMenu(items, position);
             return;
         }
@@ -1802,7 +1911,12 @@
             return item;
         }));
         document.getElementById('changes-count').textContent = '(' + shown.length + ')';
-        document.getElementById('changes-section').hidden = shown.length === 0;
+        const excluded = state.graph.changes.filter(change => [change.target, change.to].some(id => id && state.excluded.has(id))).length;
+        const link = document.getElementById('changes-excluded');
+        link.textContent = '· ' + excluded + ' in excluded';
+        link.title = 'Show the excluded nodes';
+        link.hidden = excluded === 0;
+        document.getElementById('changes-section').hidden = shown.length === 0 && excluded === 0;
     }
 
     function textWidth(text, size) {
