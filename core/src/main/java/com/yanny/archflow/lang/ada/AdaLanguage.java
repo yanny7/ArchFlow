@@ -48,7 +48,7 @@ public final class AdaLanguage implements Language<AdaFacts> {
                     throw new UncheckedIOException(e);
                 }
             }, scenario);
-            return new SourceSet(project.directories(), project::contains);
+            return new SourceSet(project.directories(), project::select);
         } catch (GprException e) {
             throw new IOException(e.getMessage(), e);
         } catch (UncheckedIOException e) {

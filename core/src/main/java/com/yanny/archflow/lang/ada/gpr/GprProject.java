@@ -140,17 +140,40 @@ public final class GprProject {
     }
 
     public boolean contains(String path) {
+        return rank(path) >= 0;
+    }
+
+    public List<String> select(List<String> paths) {
+        Map<String, String> chosen = new LinkedHashMap<>();
+        Map<String, Integer> ranks = new HashMap<>();
+        for (String path : paths) {
+            int rank = rank(path);
+            String name = path.substring(path.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
+            Integer best = ranks.get(name);
+            if (rank >= 0 && (best == null || rank < best)) {
+                ranks.put(name, rank);
+                chosen.put(name, path);
+            }
+        }
+        return List.copyOf(chosen.values());
+    }
+
+    private int rank(String path) {
         String lower = path.toLowerCase(Locale.ROOT);
         int slash = lower.lastIndexOf('/');
         String directory = slash < 0 ? "" : lower.substring(0, slash);
         String name = lower.substring(slash + 1);
+        int rank = 0;
         for (Sources source : sources) {
-            if ((source.files() == null || source.files().contains(name)) && !source.excluded().contains(name)
-                    && source.directories().stream().anyMatch(dir -> dir.holds(directory))) {
-                return true;
+            boolean named = (source.files() == null || source.files().contains(name)) && !source.excluded().contains(name);
+            for (Directory dir : source.directories()) {
+                if (named && dir.holds(directory)) {
+                    return rank;
+                }
+                rank++;
             }
         }
-        return false;
+        return -1;
     }
 
     private static String join(String directory, String path) {

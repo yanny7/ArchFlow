@@ -17,14 +17,16 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class ModelSource {
     // Bump on any change to extraction, linking or the model: cached models are never invalidated otherwise.
-    public static final int FORMAT = 9;
+    public static final int FORMAT = 10;
 
     private interface Lister {
         List<SourceFile> list(List<String> paths, List<String> suffixes) throws IOException;
@@ -98,9 +100,9 @@ public final class ModelSource {
             throw new IOException(sources.project() + ": no language reads this project file");
         }
         SourceSet project = language.project(sources.project(), sources.scenario(), reader::read);
-        List<SourceFile> files = new ArrayList<>(lister.list(project.prefixes(), language.suffixes()).stream()
-                .filter(file -> project.contains().test(file.path()))
-                .toList());
+        List<SourceFile> listed = lister.list(project.prefixes(), language.suffixes());
+        Set<String> selected = new HashSet<>(project.select().apply(listed.stream().map(SourceFile::path).toList()));
+        List<SourceFile> files = new ArrayList<>(listed.stream().filter(file -> selected.contains(file.path())).toList());
         if (!sources.paths().isEmpty()) {
             List<String> others = Languages.SUFFIXES.stream().filter(suffix -> !language.suffixes().contains(suffix)).toList();
             files.addAll(lister.list(sources.paths(), others));
