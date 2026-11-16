@@ -11,7 +11,14 @@ import java.util.Map;
 
 public final class ViewerData {
     public record Data(String title, String commit, String beforeCommit, List<String> views, Long session,
-                       Map<String, Graph> graphs, Map<String, Map<String, Details>> details, Map<String, Map<String, List<GraphSite>>> sites) {
+                       Map<String, Graph> graphs, Map<String, Map<String, Details>> details, Map<String, Map<String, List<GraphSite>>> sites,
+                       Projects projects) {
+    }
+
+    public record Projects(String current, String previous, List<ProjectFiles> others) {
+    }
+
+    public record ProjectFiles(String project, int files) {
     }
 
     public record Graph(String view, List<GraphNode> nodes, List<GraphEdge> edges, List<ChangeEntry> changes) {

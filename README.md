@@ -13,7 +13,10 @@ command line, a web viewer and an IntelliJ plugin.
   packages (the `name` in `package.json`) and re-exports; a JSX element is a call of its component. Ada names resolve
   through `with`, `use`, parent units, generic instances, renamings and the prefixed notation `Obj.Op`.
 - **GNAT projects.** Given a `.gpr` project and its scenario variables (`--project kernel.gpr -XTARGET=…`), Archflow
-  evaluates its source directories through `with`, `extends` and `case`, and reads only the Ada sources it builds.
+  evaluates its source directories through `with`, `extends` and `case`, and reads only the Ada sources it builds;
+  a file name found in several source directories is read from the first, as GNAT does. In the plugin, a commit
+  whose changes the chosen project does not read shows the project that reads them and names the other projects
+  with changes, and Follow caret offers the projects of a file outside the shown one.
 - **Diff between commits.** Nodes and edges are marked added, removed, changed or changed inside, so a diff reads
   top-down by opening only what is marked. Show → Picked narrows the graph to the changes, to nodes found by
   name or to the ends of an edge, and grows it by the callers and callees of a chosen node, which gather in closed
@@ -25,7 +28,7 @@ command line, a web viewer and an IntelliJ plugin.
 - **No change to the analysed code.** No annotation, dependency or build step; sources are read from git objects,
   so no commit is ever checked out.
 - **IntelliJ plugin.** A tool window with the graph, a commit picker, "Show in Archflow" from the editor and from the
-  VCS log, Follow caret, and Ctrl+click or F4 to open the source of a node or edge, or the diff of its file when it
+  VCS log, Follow caret (the node under the caret shows even when it is not picked), and Ctrl+click or F4 to open the source of a node or edge, or the diff of its file when it
   changed. The tool window loads one view at a time and the flow and places of what is picked on demand, so a
   codebase of a million lines fits in it.
 

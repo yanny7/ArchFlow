@@ -104,6 +104,11 @@ final class ArchflowToolbar extends JPanel {
         showFrom();
     }
 
+    void project(String project) {
+        projectPicker.select(project);
+        settings().project = project == null ? "" : project;
+    }
+
     boolean workingCopy() {
         return to.getSelectedItem() == WORKING_COPY;
     }

@@ -88,11 +88,16 @@ IntelliJ plugin.
     tree-sitter-ada makes each `with` and `use` clause its own compilation unit; they belong to the next unit.
   - `lang.ada.gpr`: a parser and evaluator of GNAT project files (`with`, `extends`, typed and untyped variables,
     `external`, `case`, `&`, `Project'Project_Dir`, `Source_Dirs` with `/**`, `Source_Files`,
-    `Excluded_Source_Files`; packages are skipped). `AdaLanguage` offers it through the `Language` project hooks.
+    `Excluded_Source_Files`; packages are skipped). `AdaLanguage` offers it through the `Language` project hooks. As
+    in GNAT, a file name is read once: from the first source directory of the root project, then of the projects it
+    withs or extends, so an extending project overrides the files of the extended one.
   - Project files: a language may read a project file (`projectSuffix()`, `offersProject`, `project` returning a
-    `SourceSet`). `ModelSource` takes `Sources` (paths, project, scenario); with a project, the language of the project
-    file reads the sources the project names and the other languages only those under the paths. `history`, `cli` and
-    `plugin` know no language.
+    `SourceSet`: its directory prefixes and the choice of the files it reads among those listed under them).
+    `ModelSource` takes `Sources` (paths, project, scenario); with a project, the language of the project file reads
+    the sources the project names and the other languages only those under the paths. `ProjectIndex` evaluates every
+    project file of a commit or of the working copy (a project the scenario cannot evaluate reads nothing) and answers
+    which projects read a file and which few projects cover a set of files. `history`, `cli` and `plugin` know no
+    language.
   - `view` and `diff` work on models only. `json` serialises a model. `git` reads sources through JGit. `history`
     caches facts and models and builds the architecture log. `present` turns models into the viewer's JSON
     (`ViewerData` holds its shapes, `ViewerSession` computes each view on first use and answers the page's questions).
@@ -163,9 +168,10 @@ IntelliJ plugin.
 ## Viewer
 
 - The page receives everything as JSON and knows no Java. Hooks: `archflowLoad(data)`, `archflowTheme(theme)`,
-  `archflowMessage(text)`, `archflowReveal(file, line, exact, following)`, `archflowAnswer(id, result)`; the host may
-  provide `archflowOpen(file, line, commit)`, `archflowDiff(file, line, before, after, removed)` and
-  `archflowQuery(id, session, request)`. Data reaches the page through `ViewerPage.parse` (a `JSON.parse` of a string
+  `archflowMessage(text)`, `archflowReveal(file, line, exact, following)`, `archflowAnswer(id, result)`,
+  `archflowElsewhere(file, project, projects)`; the host may provide `archflowOpen(file, line, commit)`,
+  `archflowDiff(file, line, before, after, removed)`, `archflowQuery(id, session, request)` and
+  `archflowProject(project, reveal)`. Data reaches the page through `ViewerPage.parse` (a `JSON.parse` of a string
   literal).
 - The page reads its data from one source with four asynchronous questions: the graph of a view (nodes without flow,
   edges without places, changes), the flow and flowchart of a node, the places of edges, and what a line of a file
@@ -194,9 +200,17 @@ IntelliJ plugin.
   without open children shows in its label how many neighbours of each direction are not shown (`←212 →9`), counted
   from its shown contents only. An edge's action (right click and the details): Show only this edge (or these n
   merged edges), which picks the ends of the edges it merges and opens no box. Find, a node chosen
-  from the change list, and "Show in Archflow" add the node to Picked; Follow caret only selects a node already
-  shown. Loading a diff of other commits than the shown ones picks its changes. Neighbours and counts are computed
-  in the page from the view's edges (a visibility filter).
+  from the change list, and "Show in Archflow" add the node to Picked. Follow caret shows the node under the caret
+  next to Picked without adding it, and the next caret move replaces it, so typing never fills Picked; an action on
+  that node (Add callers or callees) picks it. Clear, Changes and the Show only actions drop it. Loading a diff of
+  other commits than the shown ones picks its changes. Neighbours and counts are computed in the page from the view's
+  edges (a visibility filter).
+- Projects (`data.projects` of a diff with a project): the Changes section says when the host showed another project
+  than the chosen one because the chosen one reads none of the changed files, and names the other projects that
+  cover the rest of the changed files with their count of files, as links that ask the host to show that project
+  (`archflowProject(project, false)`). `archflowElsewhere(file, project, projects)` shows a bar above the graph: the
+  file under the caret is not in the shown project, with a button for each project that reads it
+  (`archflowProject(project, true)`); the next reveal or load hides it.
 - Find searches the names and ids of the view's nodes (exact name, then prefix, then part of the name, then of the
   id) and reveals the chosen one.
 - An edge under the mouse is highlighted with its two ends and a tip names them as links (go to the node) with the
@@ -218,8 +232,8 @@ IntelliJ plugin.
   Its boxes take the change colors by border, like nodes; a throw is an octagon.
 - Layout: ELK lays out only the visible part, in a web worker (on the page's thread when no worker starts); a newer
   layout cancels an older one, and a render changes only the elements that appear or go. Any render of over 1000 nodes
-  (All with many boxes open, a large Picked set) asks first. Nothing animates continuously, since every frame redraws the whole
-  canvas.
+  (All with many boxes open, a large Picked set) asks first in a dialog over the graph, which the next render, Cancel
+  or Escape closes. Nothing animates continuously, since every frame redraws the whole canvas.
 - Cytoscape's style cache is cleared only for the restyled element and its edges (`cheapStyleCache`), so a style on a
   box must never change what its contents inherit (visibility, opacity, display).
 - The viewer has no automated tests; check it in a browser with a page from `archflow html`.
@@ -245,7 +259,18 @@ IntelliJ plugin.
   commit as a single commit, and several as the range from the lowest selected row to the highest. Compiling against
   the VCS log API needs both `bundledPlugin 'com.intellij.platform.vcs'` and `bundledModule
   'intellij.platform.vcs.shared'` (which holds `Hash`).
-- `archflowOpen` opens the working copy's file, or a read-only copy of the commit's version; a removed node or edge
+- A diff with a project first lists the changed files of the project's language that exist in To. When the project
+  does not read them all, `ProjectIndex` evaluates every project of To (a few seconds, kept for the last two commits
+  or working copies): when the project reads none of them, the project that reads the most is built instead and the
+  toolbar shows it; the projects that cover the rest go to the page (`ViewerData.Projects`), and a link there
+  switches the project and rebuilds.
+- With a project, Follow caret first asks which projects of the working copy read the file under the caret (the
+  index is kept until a project file changes); a file of the project's language that the shown project does not
+  read shows the bar of `archflowElsewhere` instead of a reveal, and a button there switches the project, rebuilds and
+  then reveals the caret. "Show in Archflow" switches at once to the one project that reads the file, or asks in a
+  popup when several do.
+- `archflowOpen` opens the working copy's file, or a read-only copy of the commit's version (named `name @ commit.ext`,
+  so the IDE picks its file type by the extension); a removed node or edge
   opens from the From commit. `archflowDiff` shows the IDE's diff of the file from the From commit to the To commit or
   the editable working copy, with an empty side where the file does not exist, scrolled to the line on the From side
   for a removed node or edge and on the To side otherwise. A file that is the same on both sides opens as its source,
@@ -280,6 +305,8 @@ IntelliJ plugin.
   implementation, because the parameter type is known only after linking.
 - Source roots are path prefixes, so a log across a commit that moves the sources needs other prefixes and is not
   supported.
+- The projects of a diff are found from the files that exist in To, so a file removed in To counts for no project.
+  One graph never holds several projects: two projects may hold different units of one name.
 - A method whose name changes shows as removed and added; only a changed parameter list is paired.
 - In the flowchart of a changed method, a changed arm condition shows as one arm removed and one added, an implicit
   `else` of the old version is not drawn, and a removed step after a new `return` or `throw` has no arrow into it.

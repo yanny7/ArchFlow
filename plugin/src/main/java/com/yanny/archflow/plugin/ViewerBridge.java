@@ -9,6 +9,7 @@ import com.intellij.ui.JBColor;
 import com.intellij.ui.jcef.JBCefBrowser;
 import com.intellij.ui.jcef.JBCefBrowserBase;
 import com.intellij.ui.jcef.JBCefJSQuery;
+import com.yanny.archflow.present.ViewerData;
 import com.yanny.archflow.viewer.ViewerPage;
 import org.cef.browser.CefBrowser;
 import org.cef.browser.CefFrame;
@@ -17,6 +18,7 @@ import org.cef.handler.CefLoadHandlerAdapter;
 import javax.swing.JComponent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
 
 final class ViewerBridge implements Disposable {
     private final Project project;
@@ -24,10 +26,11 @@ final class ViewerBridge implements Disposable {
     private final JBCefJSQuery openQuery;
     private final JBCefJSQuery diffQuery;
     private final JBCefJSQuery query;
+    private final JBCefJSQuery projectQuery;
     private final List<String> pending = new ArrayList<>();
     private boolean loaded;
 
-    ViewerBridge(Project project) {
+    ViewerBridge(Project project, BiConsumer<String, Boolean> projectChosen) {
         this.project = project;
         Disposer.register(this, browser);
         openQuery = JBCefJSQuery.create((JBCefBrowserBase) browser);
@@ -49,6 +52,14 @@ final class ViewerBridge implements Disposable {
         Disposer.register(this, query);
         query.addHandler(request -> {
             ApplicationManager.getApplication().executeOnPooledThread(() -> answer(request));
+            return null;
+        });
+        projectQuery = JBCefJSQuery.create((JBCefBrowserBase) browser);
+        Disposer.register(this, projectQuery);
+        projectQuery.addHandler(request -> {
+            String[] parts = request.split("\n", -1);
+            ApplicationManager.getApplication().invokeLater(() -> projectChosen.accept(parts[0], Boolean.parseBoolean(parts[1])),
+                    project.getDisposed());
             return null;
         });
         browser.getJBCefClient().addLoadHandler(new CefLoadHandlerAdapter() {
@@ -80,6 +91,11 @@ final class ViewerBridge implements Disposable {
         deliver("if (window.archflowReveal) archflowReveal(" + jsString(file) + ", " + line + ", " + exact + ", " + following + ");");
     }
 
+    void elsewhere(String file, String current, List<String> projects) {
+        deliver("if (window.archflowElsewhere) archflowElsewhere(" + jsString(file) + ", " + jsString(current) + ", "
+                + ViewerPage.parse(ViewerData.json(projects)) + ");");
+    }
+
     private void pageLoaded() {
         execute("window.archflowOpen = function (file, line, commit) {"
                 + openQuery.inject("file + '\\n' + line + '\\n' + (commit || '')") + "};");
@@ -87,6 +103,8 @@ final class ViewerBridge implements Disposable {
                 + diffQuery.inject("file + '\\n' + line + '\\n' + before + '\\n' + (after || '') + '\\n' + removed") + "};");
         execute("window.archflowQuery = function (id, session, request) {"
                 + query.inject("id + '\\n' + session + '\\n' + request") + "};");
+        execute("window.archflowProject = function (project, reveal) {"
+                + projectQuery.inject("project + '\\n' + Boolean(reveal)") + "};");
         applyTheme();
         loaded = true;
         pending.forEach(this::execute);

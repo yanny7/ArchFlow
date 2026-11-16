@@ -69,8 +69,8 @@ public final class ViewerSession {
         this.options = options;
     }
 
-    public Data summary(long session) {
-        return new Data(title, commit, beforeCommit, views(), session, null, null, null);
+    public Data summary(long session, ViewerData.Projects projects) {
+        return new Data(title, commit, beforeCommit, views(), session, null, null, null, projects);
     }
 
     public synchronized Data embedded() {
@@ -92,7 +92,7 @@ public final class ViewerSession {
             details.put(name(view), viewDetails);
             sites.put(name(view), viewSites);
         }
-        return new Data(title, commit, beforeCommit, views(), null, graphs, details, sites);
+        return new Data(title, commit, beforeCommit, views(), null, graphs, details, sites, null);
     }
 
     public synchronized String answer(String requestJson) {

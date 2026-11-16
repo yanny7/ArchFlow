@@ -28,7 +28,7 @@
 
     const state = {data: null, graph: null, byId: new Map(), children: new Map(), expanded: new Set(), kinds: new Set(), selected: null, partner: null, change: false, focus: null, shown: null, tests: false, hidden: new Set(), calm: new Set(),
         loads: 0, loading: false, ticket: 0, reveals: 0, details: new Map(), sites: new Map(),
-        picking: false, picked: new Set(), pickChanges: false, edgesOf: new Map()};
+        picking: false, picked: new Set(), pickedShown: new Set(), caret: null, pickChanges: false, edgesOf: new Map()};
     const SEARCH_RESULTS = 30;
     const TIP_DELAY = 400;
     const found = {items: [], active: -1};
@@ -100,6 +100,7 @@
         if (event.key === 'Escape') {
             closeMenu();
             closeChart();
+            hideWarning();
         } else if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
             event.preventDefault();
             stepTrail(key === 'y' || event.shiftKey ? 1 : -1);
@@ -109,15 +110,17 @@
         }
     });
     document.getElementById('view').addEventListener('change', event => showView(Number(event.target.value)));
-    document.getElementById('open-anyway').addEventListener('click', () => {
+    document.getElementById('confirm-ok').addEventListener('click', () => {
         const action = warned;
         hideWarning();
         action();
     });
+    document.getElementById('confirm-cancel').addEventListener('click', () => hideWarning());
+    document.getElementById('notice-close').addEventListener('click', () => hideNotice());
     document.getElementById('show-all').addEventListener('click', () => setPicking(false));
     document.getElementById('show-picked').addEventListener('click', () => setPicking(true));
     document.getElementById('pick-changes').addEventListener('click', () => pickChanges());
-    document.getElementById('pick-clear').addEventListener('click', () => changePicked(new Set(), [], FIT));
+    document.getElementById('pick-clear').addEventListener('click', () => replacePicked(new Set(), [], FIT));
     document.getElementById('search').addEventListener('input', () => search());
     document.getElementById('search').addEventListener('keydown', event => searchKey(event));
     document.getElementById('search').addEventListener('blur', () => setTimeout(() => {
@@ -153,8 +156,16 @@
         message.hidden = !text;
     };
 
+    window.archflowElsewhere = function (file, project, projects) {
+        showNotice(file + ' is not in ' + project + '. Show it in', projects.map(other => ({text: other, run: () => {
+            hideNotice();
+            window.archflowProject(other, true);
+        }})));
+    };
+
     window.archflowLoad = function (data) {
         window.archflowMessage(null);
+        hideNotice();
         const compared = data.beforeCommit + ' ' + data.commit;
         if (data.beforeCommit && (!state.data || state.data.beforeCommit + ' ' + state.data.commit !== compared)) {
             state.pickChanges = true;
@@ -166,6 +177,7 @@
         document.getElementById('legend-diff').hidden = !data.beforeCommit;
         document.getElementById('legend-chart-diff').hidden = !data.beforeCommit;
         document.title = 'Archflow: ' + data.title;
+        renderProjects();
         const select = document.getElementById('view');
         select.replaceChildren(...data.views.map((view, index) => new Option(VIEW_LABELS[view] || view, index)));
         const outline = data.views.indexOf('outline');
@@ -182,6 +194,7 @@
     };
 
     window.archflowReveal = function (file, line, exact, following) {
+        hideNotice();
         if (!state.graph || state.loading) {
             pendingReveal = [file, line, exact, following];
             return;
@@ -193,19 +206,23 @@
                 return;
             }
             const ends = [target.id, target.partner].filter(Boolean);
-            const missing = state.picking && !ends.every(isShown);
-            if (missing && following) {
-                return;
+            const outside = state.picking && !ends.every(id => state.pickedShown.has(id));
+            const caret = following && outside ? ends : null;
+            const moved = state.picking && !sameIds(caret, state.caret);
+            const missing = !following && outside;
+            if (moved) {
+                state.caret = caret;
+                updateShown();
             }
             if (missing) {
                 include(ends);
             }
-            if (missing || target.id !== state.selected || target.partner !== state.partner) {
+            if (moved || missing || target.id !== state.selected || target.partner !== state.partner) {
                 if (!following) {
                     closeChart();
                     record(target.id, target.partner, target.forced);
                 }
-                reveal(target.id, target.partner, target.forced);
+                reveal(target.id, target.partner, target.forced, moved);
             }
             const note = document.getElementById('details-note');
             note.textContent = target.note || '';
@@ -302,6 +319,7 @@
         state.expanded = new Set([...state.expanded].filter(id => state.byId.has(id)));
         state.focus = state.expanded.has(state.focus) ? state.focus : null;
         state.picked = new Set([...state.picked].filter(id => state.byId.has(id)));
+        state.caret = state.caret && state.caret.every(id => state.byId.has(id)) ? state.caret : null;
         renderKinds();
         renderChanges();
         const changed = state.pickChanges ? changedNodes() : new Set();
@@ -491,8 +509,15 @@
                 (state.children.get(id) || []).forEach(add);
             }
         };
-        state.picked.forEach(add);
-        [...state.picked].filter(available).forEach(id => ancestors(id).forEach(ancestor => shown.add(ancestor)));
+        const addWithAncestors = id => {
+            if (available(id)) {
+                add(id);
+                ancestors(id).forEach(ancestor => shown.add(ancestor));
+            }
+        };
+        state.picked.forEach(addWithAncestors);
+        state.pickedShown = new Set(shown);
+        (state.caret || []).forEach(addWithAncestors);
         state.shown = shown;
         document.getElementById('empty').hidden = shown.size > 0;
     }
@@ -516,7 +541,16 @@
 
     function pickChanges() {
         const changed = changedNodes();
-        changePicked(changed, [...changed], FIT);
+        replacePicked(changed, [...changed], FIT);
+    }
+
+    function replacePicked(picked, open, keep) {
+        state.caret = null;
+        changePicked(picked, open, keep);
+    }
+
+    function sameIds(one, other) {
+        return (one || []).join('\n') === (other || []).join('\n');
     }
 
     function include(ids) {
@@ -573,7 +607,7 @@
         const callers = neighbours(id, true);
         const callees = neighbours(id, false);
         const actions = [
-            {text: 'Show only this', enabled: true, run: () => changePicked(new Set([id]), [id], {center: [id]})},
+            {text: 'Show only this', enabled: true, run: () => replacePicked(new Set([id]), [id], {center: [id]})},
             {text: 'Add ' + incoming + ' (' + callers.length + ')', enabled: callers.length > 0, run: () => addNeighbours(id, callers)},
             {text: 'Add ' + outgoing + ' (' + callees.length + ')', enabled: callees.length > 0, run: () => addNeighbours(id, callees)}
         ];
@@ -596,7 +630,7 @@
         const edges = pickedEdges();
         const ends = new Set(edges.flatMap(edge => [edge.from, edge.to]));
         const text = edges.length === 1 ? 'Show only this edge' : 'Show only these ' + edges.length + ' edges';
-        return [{text, enabled: edges.length > 0, run: () => changePicked(ends, [], {center: [state.selected, state.partner]})}];
+        return [{text, enabled: edges.length > 0, run: () => replacePicked(ends, [], {center: [state.selected, state.partner]})}];
     }
 
     function actionButtons(actions) {
@@ -612,11 +646,17 @@
 
     function addNeighbours(id, ids) {
         const picked = state.picking ? new Set(state.picked) : new Set([id]);
+        if (state.picking && !state.pickedShown.has(id)) {
+            picked.add(id);
+        }
         ids.forEach(other => picked.add(other));
         changePicked(picked, state.picking ? [] : [id], {anchor: id});
     }
 
     function removePicked(id) {
+        if (state.caret && state.caret.some(end => end === id || contains(id, end))) {
+            state.caret = null;
+        }
         const picked = new Set([...state.picked].filter(member => member !== id && !contains(id, member)));
         const chain = [...ancestors(id), id];
         const holder = chain.findIndex(node => picked.has(node));
@@ -635,13 +675,58 @@
 
     function warn(text, action) {
         warned = action;
-        document.getElementById('open-warning-text').textContent = text;
-        document.getElementById('open-warning').hidden = false;
+        document.getElementById('confirm-text').textContent = text;
+        document.getElementById('confirm').hidden = false;
+        document.getElementById('confirm-ok').focus();
     }
 
     function hideWarning() {
         warned = null;
-        document.getElementById('open-warning').hidden = true;
+        document.getElementById('confirm').hidden = true;
+    }
+
+    function showNotice(text, actions) {
+        document.getElementById('notice-text').textContent = text;
+        document.getElementById('notice-actions').replaceChildren(...actionButtons(actions.map(action => ({...action, enabled: true}))));
+        document.getElementById('notice').hidden = false;
+    }
+
+    function hideNotice() {
+        document.getElementById('notice').hidden = true;
+    }
+
+    function renderProjects() {
+        const box = document.getElementById('projects');
+        const projects = state.data.projects;
+        box.replaceChildren();
+        box.hidden = !projects || (!projects.previous && projects.others.length === 0);
+        if (box.hidden) {
+            return;
+        }
+        if (projects.previous) {
+            const line = document.createElement('div');
+            line.textContent = projects.previous + ' reads none of the changed files, so ' + projects.current + ' is shown.';
+            box.append(line);
+        }
+        if (projects.others.length > 0) {
+            const line = document.createElement('div');
+            line.append('Also changed in ');
+            projects.others.forEach((other, index) => {
+                line.append(index > 0 ? ', ' : '', projectLink(other.project), ' (' + other.files + (other.files === 1 ? ' file)' : ' files)'));
+            });
+            box.append(line);
+        }
+    }
+
+    function projectLink(project) {
+        if (typeof window.archflowProject !== 'function') {
+            return project;
+        }
+        const link = document.createElement('a');
+        link.textContent = project;
+        link.title = 'Show the changes in ' + project;
+        link.addEventListener('click', () => window.archflowProject(project, false));
+        return link;
     }
 
     function pickedEdges() {
@@ -930,14 +1015,14 @@
         reveal(id, partner, change);
     }
 
-    function reveal(id, partner, change) {
+    function reveal(id, partner, change, force) {
         const ends = [id, partner].filter(Boolean);
         state.selected = id;
         state.partner = partner;
         state.change = change;
         const closed = ends.flatMap(ancestors).filter(ancestor => !state.expanded.has(ancestor));
         const missing = ends.some(end => cy.getElementById(end).empty());
-        if (closed.length > 0 || change || missing) {
+        if (closed.length > 0 || change || missing || force) {
             closed.forEach(ancestor => state.expanded.add(ancestor));
             state.focus = parentOf(id);
             render({center: ends});
@@ -1078,6 +1163,7 @@
     }
 
     function render(keep, confirmed) {
+        hideWarning();
         const count = state.graph.nodes.filter(node => isShown(node.id) && isVisible(node.id)).length;
         if (count > OPEN_LIMIT && cy.nodes().length <= OPEN_LIMIT && confirmed !== true) {
             warn('This view shows ' + count + ' nodes, the layout may take a while.', () => render(keep, true));

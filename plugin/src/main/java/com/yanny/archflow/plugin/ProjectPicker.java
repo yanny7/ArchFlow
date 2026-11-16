@@ -22,6 +22,12 @@ final class ProjectPicker extends DropDownLink<String> {
         this.projects = List.copyOf(projects);
     }
 
+    void select(String project) {
+        String item = project == null || project.isEmpty() ? NONE : project;
+        setSelectedItem(item);
+        setText(item);
+    }
+
     String project() {
         String selected = getSelectedItem();
         return selected == null || selected.equals(NONE) ? "" : selected;

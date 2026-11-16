@@ -126,6 +126,27 @@ public final class GitRepo implements AutoCloseable {
         return files;
     }
 
+    public List<String> changedFiles(String from, String to, List<String> suffixes) throws IOException {
+        List<String> paths = new ArrayList<>();
+        try (RevWalk walk = new RevWalk(repository); TreeWalk tree = new TreeWalk(repository)) {
+            tree.addTree(walk.parseCommit(ObjectId.fromString(from)).getTree());
+            if (to == null) {
+                tree.addTree(new FileTreeIterator(repository));
+            } else {
+                tree.addTree(walk.parseCommit(ObjectId.fromString(to)).getTree());
+            }
+            tree.setRecursive(true);
+            tree.setFilter(AndTreeFilter.create(filter(List.of(), suffixes), TreeFilter.ANY_DIFF));
+            while (tree.next()) {
+                WorkingTreeIterator entry = to == null ? tree.getTree(1, WorkingTreeIterator.class) : null;
+                if (tree.getRawMode(1) != 0 && (entry == null || !entry.isEntryIgnored())) {
+                    paths.add(tree.getPathString());
+                }
+            }
+        }
+        return paths;
+    }
+
     public List<SourceFile> workingCopySources(List<String> paths, List<String> suffixes) throws IOException {
         Path root = repository.getWorkTree().toPath();
         List<SourceFile> files = new ArrayList<>();

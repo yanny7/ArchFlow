@@ -32,10 +32,6 @@
     <button id="collapse" type="button">Collapse all</button>
     <button id="fit" type="button">Fit</button>
   </div>
-  <div id="open-warning" class="row warning" hidden>
-    <span id="open-warning-text"></span>
-    <button id="open-anyway" type="button">Open anyway</button>
-  </div>
  </div>
   <section id="details" hidden>
     <h2 id="details-name"></h2>
@@ -47,6 +43,7 @@
   </section>
   <section id="changes-section">
     <h2>Changes <span id="changes-count"></span></h2>
+    <div id="projects" class="note" hidden></div>
     <ol id="changes"></ol>
   </section>
 </aside>
@@ -55,6 +52,20 @@
   <div id="message" hidden></div>
   <div id="empty" hidden>Nothing is picked. Find a node, take the Changes, or right click a node in All.</div>
   <div id="tip" class="floating" hidden></div>
+  <div id="notice" class="floating" hidden>
+    <span id="notice-text"></span>
+    <span id="notice-actions" class="buttons"></span>
+    <button id="notice-close" type="button" title="Close">×</button>
+  </div>
+  <div id="confirm" hidden>
+    <div class="dialog" role="dialog" aria-labelledby="confirm-text">
+      <p id="confirm-text"></p>
+      <div class="buttons">
+        <button id="confirm-ok" type="button">Lay out anyway</button>
+        <button id="confirm-cancel" type="button">Cancel</button>
+      </div>
+    </div>
+  </div>
   <div id="chart" hidden>
     <div id="chart-bar"><button id="chart-back" type="button">← Back</button> <span id="chart-title"></span></div>
     <div id="chart-graph"></div>
