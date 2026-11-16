@@ -15,8 +15,9 @@ command line, a web viewer and an IntelliJ plugin.
 - **GNAT projects.** Given a `.gpr` project and its scenario variables (`--project kernel.gpr -XTARGET=…`), Archflow
   evaluates its source directories through `with`, `extends` and `case`, and reads only the Ada sources it builds.
 - **Diff between commits.** Nodes and edges are marked added, removed, changed or changed inside, so a diff reads
-  top-down by opening only what is marked. Show → Picked narrows the graph to the changes, or to nodes found by
-  name, and grows it by the callers and callees of a chosen node, which gather in closed boxes until opened.
+  top-down by opening only what is marked. Show → Picked narrows the graph to the changes, to nodes found by
+  name or to the ends of an edge, and grows it by the callers and callees of a chosen node, which gather in closed
+  boxes until opened. Each node there counts its callers and callees not shown yet (`←212 →9`).
 - **Flowcharts.** A method opens as a flowchart of its calls, branches, loops, returns and throws. For a changed
   method, the flowchart merges both versions and marks the added and removed steps.
 - **Views.** All functions, an outline that hides short methods and carries calls through them, and type

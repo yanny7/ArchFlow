@@ -190,7 +190,10 @@ IntelliJ plugin.
   A node's actions (right click and the details): Show only this; Add callers / callees (users / used with only
   dependency edges, incoming / outgoing with mixed kinds), the neighbours one edge away over the enabled kinds that
   are not shown yet, with their count; Remove (a node inside a picked box splits the box into its other children).
-  Added neighbours open no box, so they gather in the nearest closed box and their edges merge. Find, a node chosen
+  Added neighbours open no box, so they gather in the nearest closed box and their edges merge. In Picked, a node
+  without open children shows in its label how many neighbours of each direction are not shown (`←212 →9`), counted
+  from its shown contents only. An edge's action (right click and the details): Show only this edge (or these n
+  merged edges), which picks the ends of the edges it merges and opens no box. Find, a node chosen
   from the change list, and "Show in Archflow" add the node to Picked; Follow caret only selects a node already
   shown. Loading a diff of other commits than the shown ones picks its changes. Neighbours and counts are computed
   in the page from the view's edges (a visibility filter).

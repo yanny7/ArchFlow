@@ -545,7 +545,7 @@
         const inside = new Set();
         const visit = node => {
             inside.add(node);
-            (state.children.get(node) || []).forEach(visit);
+            (state.children.get(node) || []).filter(isShown).forEach(visit);
         };
         visit(id);
         const found = new Set();
@@ -581,6 +581,33 @@
             actions.push({text: 'Remove', enabled: true, run: () => removePicked(id)});
         }
         return actions;
+    }
+
+    function hiddenNeighbours(id) {
+        if (!state.picking) {
+            return '';
+        }
+        const callers = neighbours(id, true).length;
+        const callees = neighbours(id, false).length;
+        return (callers > 0 ? ' ←' + callers : '') + (callees > 0 ? ' →' + callees : '');
+    }
+
+    function edgeActions() {
+        const edges = pickedEdges();
+        const ends = new Set(edges.flatMap(edge => [edge.from, edge.to]));
+        const text = edges.length === 1 ? 'Show only this edge' : 'Show only these ' + edges.length + ' edges';
+        return [{text, enabled: edges.length > 0, run: () => changePicked(ends, [], {center: [state.selected, state.partner]})}];
+    }
+
+    function actionButtons(actions) {
+        return actions.map(action => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = action.text;
+            button.disabled = !action.enabled;
+            button.addEventListener('click', action.run);
+            return button;
+        });
     }
 
     function addNeighbours(id, ids) {
@@ -715,6 +742,10 @@
             if (found.length > MENU_PLACES) {
                 items.push(menuItem('… ' + (found.length - MENU_PLACES) + ' more in the details', null, false));
             }
+            if (items.length > 0) {
+                items.push(separator());
+            }
+            edgeActions().forEach(action => items.push(menuItem(action.text, action.run, action.enabled)));
             showMenu(items, position);
         });
     }
@@ -1061,7 +1092,8 @@
                 const children = (state.children.get(node.id) || []).filter(isShown);
                 const collapsed = children.length > 0 && !state.expanded.has(node.id);
                 const classes = [node.kind, changeOf(node)].filter(Boolean).join(' ');
-                const text = label(node) + (collapsed ? ' [' + children.length + ']' : '');
+                const opened = children.length > 0 && !collapsed;
+                const text = label(node) + (collapsed ? ' [' + children.length + ']' : '') + (opened ? '' : hiddenNeighbours(node.id));
                 const size = node.kind === 'method' ? FONT.method : FONT.other;
                 const from = [node.id, ...ancestors(node.id).reverse()].find(id => previous.has(id));
                 elements.set(node.id, {group: 'nodes', classes, position: from ? {...previous.get(from)} : {x: 0, y: 0},
@@ -1228,14 +1260,7 @@
             return;
         }
         document.getElementById('details-chart').hidden = !node.chart;
-        document.getElementById('details-actions').replaceChildren(...nodeActions(id).map(action => {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.textContent = action.text;
-            button.disabled = !action.enabled;
-            button.addEventListener('click', action.run);
-            return button;
-        }));
+        document.getElementById('details-actions').replaceChildren(...actionButtons(nodeActions(id)));
         document.getElementById('details-name').textContent = label(node);
         const meta = document.getElementById('details-meta');
         meta.replaceChildren();
@@ -1262,7 +1287,7 @@
 
     function renderEdgeDetails(ticket) {
         document.getElementById('details-chart').hidden = true;
-        document.getElementById('details-actions').replaceChildren();
+        document.getElementById('details-actions').replaceChildren(...actionButtons(edgeActions()));
         document.getElementById('details-name').textContent = label(state.byId.get(state.selected)) + ' → ' + label(state.byId.get(state.partner));
         const edges = pickedEdges();
         document.getElementById('details-meta').replaceChildren(edges.length + (edges.length === 1 ? ' edge' : ' edges'));
@@ -1463,7 +1488,7 @@
     }
 
     function textWidth(text, size) {
-        measure.font = size + 'px system-ui, sans-serif';
+        measure.font = size + 'px Helvetica Neue, Helvetica, sans-serif';
         return measure.measureText(text).width;
     }
 
