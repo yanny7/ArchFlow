@@ -147,13 +147,24 @@ a:hover { text-decoration: underline; }
 #notice { top: 12px; left: 12px; right: auto; z-index: 2; max-width: calc(100% - 320px); display: flex; align-items: center; gap: 8px;
   flex-wrap: wrap; border-left: 3px solid var(--link); }
 #notice-close { border: 0; background: transparent; padding: 0 4px; font-size: 14px; color: var(--muted); }
-#confirm { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center;
+.overlay { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center;
   background: color-mix(in srgb, var(--bg) 60%, transparent); }
-#confirm .dialog { max-width: 420px; padding: 16px 20px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+.overlay .dialog { max-width: 420px; padding: 16px 20px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2); }
+.overlay .buttons { justify-content: flex-end; }
 #confirm p { margin: 0 0 12px; }
-#confirm .buttons { justify-content: flex-end; }
-#confirm-ok { background: var(--link); border-color: var(--link); color: var(--bg); }
+#confirm-ok, #chooser-ok { background: var(--link); border-color: var(--link); color: var(--bg); }
+#chooser .dialog { width: min(560px, calc(100% - 32px)); max-width: none; max-height: calc(100% - 32px); display: flex; flex-direction: column; gap: 8px; }
+#chooser h3 { margin: 0; font-size: 13px; word-break: break-all; }
+#chooser-filter { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 3px 8px; }
+.chooser-bar { display: flex; align-items: center; gap: 6px; }
+#chooser-count { color: var(--muted); margin-left: auto; }
+#chooser-list { flex: 1; min-height: 60px; overflow: auto; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); }
+#chooser-list li { padding: 1px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#chooser-list label { cursor: pointer; }
+#chooser-list .path { color: var(--muted); margin-left: 8px; font-size: 11px; }
+#chooser-list .more { color: var(--muted); padding: 4px 8px; white-space: normal; }
+.swatch .rest { fill: var(--package); stroke-dasharray: 3 2; }
 #menu { right: auto; z-index: 1; padding: 4px 0; min-width: 160px; max-width: 480px; }
 #menu button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: transparent;
   padding: 3px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

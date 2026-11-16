@@ -20,7 +20,9 @@ command line, a web viewer and an IntelliJ plugin.
 - **Diff between commits.** Nodes and edges are marked added, removed, changed or changed inside, so a diff reads
   top-down by opening only what is marked. Show → Picked narrows the graph to the changes, to nodes found by
   name or to the ends of an edge, and grows it by the callers and callees of a chosen node, which gather in closed
-  boxes until opened. Each node there counts its callers and callees not shown yet (`←212 →9`).
+  boxes until opened; when there are several, a dialog with checkboxes chooses which. Each node there counts its
+  callers and callees not shown yet (`←212 →9`). Going to a node opens only its path: the other contents of each box
+  on the way merge into one `n more` node, which a click opens to choose from.
 - **Flowcharts.** A method opens as a flowchart of its calls, branches, loops, returns and throws. For a changed
   method, the flowchart merges both versions and marks the added and removed steps.
 - **Views.** All functions, an outline that hides short methods and carries calls through them, and type

@@ -57,7 +57,23 @@
     <span id="notice-actions" class="buttons"></span>
     <button id="notice-close" type="button" title="Close">×</button>
   </div>
-  <div id="confirm" hidden>
+  <div id="chooser" class="overlay" hidden>
+    <div class="dialog" role="dialog" aria-labelledby="chooser-title">
+      <h3 id="chooser-title"></h3>
+      <input id="chooser-filter" type="search" placeholder="Filter" autocomplete="off" spellcheck="false">
+      <div class="chooser-bar">
+        <button id="chooser-all" type="button">All</button>
+        <button id="chooser-none" type="button">None</button>
+        <span id="chooser-count"></span>
+      </div>
+      <ol id="chooser-list"></ol>
+      <div class="buttons">
+        <button id="chooser-ok" type="button">Show</button>
+        <button id="chooser-cancel" type="button">Cancel</button>
+      </div>
+    </div>
+  </div>
+  <div id="confirm" class="overlay" hidden>
     <div class="dialog" role="dialog" aria-labelledby="confirm-text">
       <p id="confirm-text"></p>
       <div class="buttons">
@@ -87,6 +103,7 @@
       <li><svg class="swatch" viewBox="0 0 40 16"><rect x="2" y="2" width="36" height="12" rx="4" class="type"/></svg>type</li>
       <li><svg class="swatch" viewBox="0 0 40 16"><rect x="2" y="2" width="36" height="12" rx="6"/></svg>method</li>
       <li><svg class="swatch" viewBox="0 0 40 16"><rect x="2" y="2" width="36" height="12" rx="4" class="type"/><text x="20" y="11" class="count">[n]</text></svg>closed node with n shown children, double click opens it</li>
+      <li><svg class="swatch" viewBox="0 0 40 16"><rect x="2" y="2" width="36" height="12" rx="4" class="rest"/><text x="20" y="11" class="count">n more</text></svg>other nodes of an open box, merged; a click chooses which to show</li>
       <li><svg class="swatch" viewBox="0 0 40 16"><text x="20" y="11" class="count">←n →m</text></svg>in Picked: n callers (users) and m callees (used) not shown, right click adds them</li>
       <li><svg class="swatch" viewBox="0 0 40 16"><rect x="2" y="2" width="36" height="12" rx="4" class="type chosen"/></svg>selected node: full border</li>
     </ul>

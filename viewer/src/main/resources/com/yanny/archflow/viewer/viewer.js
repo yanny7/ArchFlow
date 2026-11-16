@@ -28,7 +28,12 @@
 
     const state = {data: null, graph: null, byId: new Map(), children: new Map(), expanded: new Set(), kinds: new Set(), selected: null, partner: null, change: false, focus: null, shown: null, tests: false, hidden: new Set(), calm: new Set(),
         loads: 0, loading: false, ticket: 0, reveals: 0, details: new Map(), sites: new Map(),
-        picking: false, picked: new Set(), pickedShown: new Set(), caret: null, pickChanges: false, edgesOf: new Map()};
+        picking: false, picked: new Set(), pickedShown: new Set(), caret: null, pickChanges: false, edgesOf: new Map(), partial: new Map()};
+    const REST = '\u0001rest';
+    const PARTIAL_MIN = 3;
+    const EDGE_DETAILS = 50;
+    const CHOOSER_ROWS = 300;
+    const chooser = {items: [], checked: new Set(), apply: null};
     const SEARCH_RESULTS = 30;
     const TIP_DELAY = 400;
     const found = {items: [], active: -1};
@@ -48,6 +53,10 @@
         if (graphDrag.moved()) {
             return;
         }
+        if (isRest(event.target.id())) {
+            openRest(boxOfRest(event.target.id()));
+            return;
+        }
         pick(event.target);
         const original = event.originalEvent;
         if (original && (original.ctrlKey || original.metaKey)) {
@@ -60,6 +69,12 @@
         }
     });
     cy.on('cxttap', 'node, edge', event => {
+        if (isRest(event.target.id())) {
+            const box = boxOfRest(event.target.id());
+            showMenu([menuItem('Choose…', () => openRest(box), true),
+                menuItem('Show all (' + hiddenChildren(box).length + ')', () => showAllInside(box), true)], event.renderedPosition);
+            return;
+        }
         const started = layouts;
         pick(event.target);
         if (layouts === started) {
@@ -78,6 +93,9 @@
     document.getElementById('source').addEventListener('click', () => openSource());
     cy.on('dbltap', 'node', event => {
         const id = event.target.id();
+        if (isRest(id)) {
+            return;
+        }
         if (state.children.has(id)) {
             toggle(id);
         } else {
@@ -101,6 +119,7 @@
             closeMenu();
             closeChart();
             hideWarning();
+            closeChooser();
         } else if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
             event.preventDefault();
             stepTrail(key === 'y' || event.shiftKey ? 1 : -1);
@@ -117,6 +136,23 @@
     });
     document.getElementById('confirm-cancel').addEventListener('click', () => hideWarning());
     document.getElementById('notice-close').addEventListener('click', () => hideNotice());
+    document.getElementById('chooser-filter').addEventListener('input', () => renderChooser());
+    document.getElementById('chooser-filter').addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            applyChooser();
+        }
+    });
+    document.getElementById('chooser-all').addEventListener('click', () => {
+        chooserMatches().forEach(item => chooser.checked.add(item.id));
+        renderChooser();
+    });
+    document.getElementById('chooser-none').addEventListener('click', () => {
+        chooserMatches().forEach(item => chooser.checked.delete(item.id));
+        renderChooser();
+    });
+    document.getElementById('chooser-ok').addEventListener('click', () => applyChooser());
+    document.getElementById('chooser-cancel').addEventListener('click', () => closeChooser());
     document.getElementById('show-all').addEventListener('click', () => setPicking(false));
     document.getElementById('show-picked').addEventListener('click', () => setPicking(true));
     document.getElementById('pick-changes').addEventListener('click', () => pickChanges());
@@ -136,6 +172,7 @@
     });
     document.getElementById('collapse').addEventListener('click', () => {
         state.expanded.clear();
+        state.partial.clear();
         state.focus = null;
         autoExpand();
         render(FIT);
@@ -317,6 +354,8 @@
         state.kinds = new Set(DEFAULT_KINDS[graph.view] || EDGE_KINDS);
         hideTests();
         state.expanded = new Set([...state.expanded].filter(id => state.byId.has(id)));
+        state.partial = new Map([...state.partial].filter(([box]) => state.expanded.has(box))
+            .map(([box, chosen]) => [box, new Set([...chosen].filter(id => state.byId.has(id)))]));
         state.focus = state.expanded.has(state.focus) ? state.focus : null;
         state.picked = new Set([...state.picked].filter(id => state.byId.has(id)));
         state.caret = state.caret && state.caret.every(id => state.byId.has(id)) ? state.caret : null;
@@ -327,7 +366,10 @@
         if (changed.size > 0) {
             state.picking = true;
             state.picked = changed;
-            changed.forEach(id => ancestors(id).forEach(ancestor => state.expanded.add(ancestor)));
+            changed.forEach(id => ancestors(id).forEach(ancestor => {
+                state.expanded.add(ancestor);
+                state.partial.delete(ancestor);
+            }));
         }
         updateShown();
         if (state.expanded.size === 0) {
@@ -350,8 +392,58 @@
     }
 
     function parentOf(id) {
+        if (isRest(id)) {
+            return boxOfRest(id);
+        }
         const node = state.byId.get(id);
         return node && node.parent && state.byId.has(node.parent) ? node.parent : null;
+    }
+
+    function isRest(id) {
+        return typeof id === 'string' && id.endsWith(REST);
+    }
+
+    function restOf(box) {
+        return box + REST;
+    }
+
+    function boxOfRest(id) {
+        return id.substring(0, id.length - REST.length);
+    }
+
+    function hiddenChildren(box) {
+        const chosen = state.partial.get(box);
+        return chosen ? (state.children.get(box) || []).filter(child => isShown(child) && !chosen.has(child)) : [];
+    }
+
+    function openPath(ids) {
+        for (const id of ids) {
+            const chain = [...ancestors(id), id];
+            for (let i = 0; i < chain.length - 1; i++) {
+                const box = chain[i];
+                const chosen = state.partial.get(box);
+                if (!state.expanded.has(box)) {
+                    state.expanded.add(box);
+                    const others = (state.children.get(box) || []).filter(child => child !== chain[i + 1] && isShown(child)).length;
+                    if (others >= PARTIAL_MIN) {
+                        state.partial.set(box, new Set([chain[i + 1]]));
+                    } else {
+                        state.partial.delete(box);
+                    }
+                } else if (chosen) {
+                    chosen.add(chain[i + 1]);
+                }
+            }
+        }
+    }
+
+    function needsOpening(id) {
+        const chain = [...ancestors(id), id];
+        return chain.slice(0, -1).some((box, i) => !state.expanded.has(box) || (state.partial.has(box) && !state.partial.get(box).has(chain[i + 1])));
+    }
+
+    function labelOf(id) {
+        return isRest(id) ? hiddenChildren(boxOfRest(id)).length + ' more in ' + label(state.byId.get(boxOfRest(id))) : label(state.byId.get(id));
     }
 
     function ancestors(id) {
@@ -363,9 +455,15 @@
     }
 
     function representative(id) {
-        for (const ancestor of ancestors(id)) {
-            if (!state.expanded.has(ancestor)) {
-                return ancestor;
+        const chain = [...ancestors(id), id];
+        for (let i = 0; i < chain.length - 1; i++) {
+            const box = chain[i];
+            if (!state.expanded.has(box)) {
+                return box;
+            }
+            const chosen = state.partial.get(box);
+            if (chosen && !chosen.has(chain[i + 1])) {
+                return restOf(box);
             }
         }
         return id;
@@ -445,6 +543,7 @@
         if (!state.children.has(id)) {
             return;
         }
+        state.partial.delete(id);
         if (state.expanded.has(id)) {
             state.expanded.delete(id);
             state.focus = state.focus && (state.focus === id || contains(id, state.focus)) ? parentOf(id) : state.focus;
@@ -561,8 +660,8 @@
     function changePicked(picked, open, keep) {
         state.picking = true;
         state.picked = picked;
-        open.forEach(id => ancestors(id).forEach(ancestor => state.expanded.add(ancestor)));
         updateShown();
+        openPath(open);
         if (state.selected && !isShown(state.selected)) {
             state.selected = null;
             state.partner = null;
@@ -608,13 +707,21 @@
         const callees = neighbours(id, false);
         const actions = [
             {text: 'Show only this', enabled: true, run: () => replacePicked(new Set([id]), [id], {center: [id]})},
-            {text: 'Add ' + incoming + ' (' + callers.length + ')', enabled: callers.length > 0, run: () => addNeighbours(id, callers)},
-            {text: 'Add ' + outgoing + ' (' + callees.length + ')', enabled: callees.length > 0, run: () => addNeighbours(id, callees)}
+            neighbourAction(id, 'Add ' + incoming, callers),
+            neighbourAction(id, 'Add ' + outgoing, callees)
         ];
         if (state.picking) {
             actions.push({text: 'Remove', enabled: true, run: () => removePicked(id)});
         }
         return actions;
+    }
+
+    function neighbourAction(id, verb, ids) {
+        if (ids.length <= 1) {
+            return {text: verb + ' (' + ids.length + ')', enabled: ids.length > 0, run: () => addNeighbours(id, ids)};
+        }
+        return {text: verb + ' (' + ids.length + ')…', enabled: true,
+            run: () => choose(verb + ' of ' + label(state.byId.get(id)), ids, new Set(ids), 'Add', chosen => addNeighbours(id, chosen))};
     }
 
     function hiddenNeighbours(id) {
@@ -695,6 +802,102 @@
         document.getElementById('notice').hidden = true;
     }
 
+    function openRest(box) {
+        choose('Show in ' + label(state.byId.get(box)), hiddenChildren(box), new Set(), 'Show', chosen => {
+            const shown = state.partial.get(box);
+            if (shown) {
+                chosen.forEach(id => shown.add(id));
+                if (hiddenChildren(box).length === 0) {
+                    state.partial.delete(box);
+                }
+            }
+            render({anchor: box});
+        });
+    }
+
+    function showAllInside(box) {
+        state.partial.delete(box);
+        render({anchor: box});
+    }
+
+    function choose(title, ids, checked, verb, apply) {
+        chooser.items = ids.map(id => ({id, name: label(state.byId.get(id)), place: short(parentOf(id) || '')}))
+            .sort((one, other) => one.place.localeCompare(other.place) || one.name.localeCompare(other.name));
+        chooser.checked = new Set(checked);
+        chooser.verb = verb;
+        chooser.apply = apply;
+        document.getElementById('chooser-title').textContent = title;
+        const filter = document.getElementById('chooser-filter');
+        filter.value = '';
+        document.getElementById('chooser').hidden = false;
+        renderChooser();
+        filter.focus();
+    }
+
+    function chooserMatches() {
+        const text = document.getElementById('chooser-filter').value.trim().toLowerCase();
+        return text ? chooser.items.filter(item => (item.name + ' ' + item.place).toLowerCase().includes(text)) : chooser.items;
+    }
+
+    function renderChooser() {
+        const matches = chooserMatches();
+        const rows = matches.slice(0, CHOOSER_ROWS).map(item => {
+            const box = document.createElement('input');
+            box.type = 'checkbox';
+            box.checked = chooser.checked.has(item.id);
+            box.addEventListener('change', () => {
+                if (box.checked) {
+                    chooser.checked.add(item.id);
+                } else {
+                    chooser.checked.delete(item.id);
+                }
+                renderChooserCount();
+            });
+            const place = document.createElement('span');
+            place.className = 'path';
+            place.textContent = item.place;
+            const row = document.createElement('label');
+            row.append(box, ' ' + item.name, place);
+            row.title = short(item.id);
+            const entry = document.createElement('li');
+            entry.append(row);
+            return entry;
+        });
+        if (matches.length > CHOOSER_ROWS) {
+            const more = document.createElement('li');
+            more.className = 'more';
+            more.textContent = (matches.length - CHOOSER_ROWS) + ' more match; filter to see them (All and None take them too)';
+            rows.push(more);
+        }
+        document.getElementById('chooser-list').replaceChildren(...rows);
+        renderChooserCount();
+    }
+
+    function renderChooserCount() {
+        const count = chooser.checked.size;
+        document.getElementById('chooser-count').textContent = count + ' of ' + chooser.items.length + ' chosen';
+        const ok = document.getElementById('chooser-ok');
+        ok.textContent = chooser.verb + ' ' + count;
+        ok.disabled = count === 0;
+    }
+
+    function applyChooser() {
+        if (document.getElementById('chooser').hidden || chooser.checked.size === 0) {
+            return;
+        }
+        const chosen = chooser.items.filter(item => chooser.checked.has(item.id)).map(item => item.id);
+        const apply = chooser.apply;
+        closeChooser();
+        apply(chosen);
+    }
+
+    function closeChooser() {
+        document.getElementById('chooser').hidden = true;
+        chooser.items = [];
+        chooser.checked = new Set();
+        chooser.apply = null;
+    }
+
     function renderProjects() {
         const box = document.getElementById('projects');
         const projects = state.data.projects;
@@ -730,7 +933,7 @@
     }
 
     function pickedEdges() {
-        return state.graph.edges.filter(edge => (state.kinds.has(edge.kind) || isPicked(edge))
+        return state.graph.edges.filter(edge => (state.kinds.has(edge.kind) || isPicked(edge)) && isShown(edge.from) && isShown(edge.to)
             && representative(edge.from) === state.selected && representative(edge.to) === state.partner);
     }
 
@@ -739,7 +942,7 @@
             const node = state.byId.get(state.selected);
             return Promise.resolve(node && node.file ? [declaration(node)] : []);
         }
-        const edges = pickedEdges();
+        const edges = listedEdges(pickedEdges());
         return sitesOf(edges).then(lists => {
             const seen = new Set();
             return edges.flatMap((edge, index) => lists[index].map(site => ({...site, commit: commitOfEdge(edge), change: edge.change})))
@@ -812,6 +1015,9 @@
             if (state.children.has(node.id)) {
                 items.push(menuItem(state.expanded.has(node.id) ? 'Collapse' : 'Expand', () => toggle(node.id), true));
             }
+            if (hiddenChildren(node.id).length > 0) {
+                items.push(menuItem('Show all inside (' + hiddenChildren(node.id).length + ' more)', () => showAllInside(node.id), true));
+            }
             items.push(separator());
             nodeActions(node.id).forEach(action => items.push(menuItem(action.text, action.run, action.enabled)));
             showMenu(items, position);
@@ -881,12 +1087,17 @@
         cy.elements('.hover').removeClass('hover');
         edge.union(edge.source()).union(edge.target()).addClass('hover');
         const end = node => {
+            const id = node.id();
             const link = document.createElement('a');
-            link.textContent = label(state.byId.get(node.id()));
-            link.title = short(node.id());
+            link.textContent = labelOf(id);
+            link.title = isRest(id) ? 'Choose which to show' : short(id);
             link.addEventListener('click', () => {
                 hideTip(true);
-                go(node.id(), null, false);
+                if (isRest(id)) {
+                    openRest(boxOfRest(id));
+                } else {
+                    go(id, null, false);
+                }
             });
             return link;
         };
@@ -1020,10 +1231,10 @@
         state.selected = id;
         state.partner = partner;
         state.change = change;
-        const closed = ends.flatMap(ancestors).filter(ancestor => !state.expanded.has(ancestor));
+        const closed = ends.some(needsOpening);
         const missing = ends.some(end => cy.getElementById(end).empty());
-        if (closed.length > 0 || change || missing || force) {
-            closed.forEach(ancestor => state.expanded.add(ancestor));
+        if (closed || change || missing || force) {
+            openPath(ends);
             state.focus = parentOf(id);
             render({center: ends});
         } else {
@@ -1071,7 +1282,7 @@
         state.picked = new Set(entry.picked.filter(id => state.byId.has(id)));
         updateShown();
         const ends = [entry.id, entry.partner].filter(id => id && state.byId.has(id) && isShown(id));
-        ends.flatMap(ancestors).forEach(ancestor => state.expanded.add(ancestor));
+        openPath(ends);
         render(ends.length > 0 ? {center: ends} : FIT);
         select(ends[0] || null, ends[1] || null, entry.change);
     }
@@ -1184,6 +1395,14 @@
                 const from = [node.id, ...ancestors(node.id).reverse()].find(id => previous.has(id));
                 elements.set(node.id, {group: 'nodes', classes, position: from ? {...previous.get(from)} : {x: 0, y: 0},
                     data: {id: node.id, label: text, parent: parentOf(node.id) || undefined, width: textWidth(text, size) + 12, height: size * 1.3 + 12}});
+                const hidden = opened ? hiddenChildren(node.id).length : 0;
+                if (hidden > 0) {
+                    const rest = restOf(node.id);
+                    const restText = hidden + ' more';
+                    const at = previous.get(rest) || previous.get(node.id);
+                    elements.set(rest, {group: 'nodes', classes: 'rest', position: at ? {...at} : {x: 0, y: 0},
+                        data: {id: rest, label: restText, parent: node.id, width: textWidth(restText, FONT.other) + 16, height: FONT.other * 1.3 + 12}});
+                }
             }
         }
         const edges = new Map();
@@ -1336,7 +1555,7 @@
         document.getElementById('details-note').hidden = true;
         const section = document.getElementById('details');
         const node = id && state.byId.get(id);
-        if (!node) {
+        if (!node && !(partner && isRest(id))) {
             section.hidden = true;
             return;
         }
@@ -1374,9 +1593,11 @@
     function renderEdgeDetails(ticket) {
         document.getElementById('details-chart').hidden = true;
         document.getElementById('details-actions').replaceChildren(...actionButtons(edgeActions()));
-        document.getElementById('details-name').textContent = label(state.byId.get(state.selected)) + ' → ' + label(state.byId.get(state.partner));
-        const edges = pickedEdges();
-        document.getElementById('details-meta').replaceChildren(edges.length + (edges.length === 1 ? ' edge' : ' edges'));
+        document.getElementById('details-name').textContent = labelOf(state.selected) + ' → ' + labelOf(state.partner);
+        const all = pickedEdges();
+        const edges = listedEdges(all);
+        document.getElementById('details-meta').replaceChildren(all.length + (all.length === 1 ? ' edge' : ' edges')
+            + (edges.length < all.length ? ', the first ' + edges.length + ' with their places' : ''));
         const list = document.getElementById('details-flow');
         list.replaceChildren();
         sitesOf(edges).then(lists => {
@@ -1398,8 +1619,19 @@
                     items.push(item);
                 }
             });
+            if (edges.length < all.length) {
+                const more = document.createElement('li');
+                more.className = 'edge';
+                more.textContent = '… ' + (all.length - edges.length) + ' more edges; open the boxes at its ends to see them';
+                items.push(more);
+            }
             list.replaceChildren(...items);
         });
+    }
+
+    function listedEdges(edges) {
+        const changed = edges.filter(edge => edge.change);
+        return [...changed, ...edges.filter(edge => !edge.change)].slice(0, EDGE_DETAILS);
     }
 
     function flowLine(node, line) {
@@ -1627,6 +1859,8 @@
             {selector: 'node.module', style: {'background-color': color('--module'), 'shape': 'bottom-round-rectangle'}},
             {selector: 'node.type', style: {'background-color': color('--type')}},
             {selector: 'node.method', style: {'font-size': FONT.method, 'corner-radius': METHOD_RADIUS}},
+            {selector: 'node.rest', style: {'border-style': 'dashed', 'border-color': color('--muted-2'), 'color': muted,
+                'background-color': color('--package')}},
             {selector: 'node', style: {'padding': '0px'}},
             {selector: ':parent', style: {
                 'text-valign': 'top', 'text-halign': 'center', 'text-margin-y': -4, 'padding': '12px',

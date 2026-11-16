@@ -195,7 +195,12 @@ IntelliJ plugin.
   children. Changes picks the changed nodes and the ends of changed edges and opens their boxes; Clear picks nothing.
   A node's actions (right click and the details): Show only this; Add callers / callees (users / used with only
   dependency edges, incoming / outgoing with mixed kinds), the neighbours one edge away over the enabled kinds that
-  are not shown yet, with their count; Remove (a node inside a picked box splits the box into its other children).
+  are not shown yet, with their count, chosen in a dialog with checkboxes (all ticked, a filter, All and None) when
+  there are several; Remove (a node inside a picked box splits the box into its other children).
+- Revealing a node (Find, the change list, the caret, "Show in Archflow", undo) opens the closed boxes on its path
+  only partly: a box shows the child on the path, and its other shown children (when there are at least three) merge
+  into one dashed node `n more` whose edges merge like those of a closed box. A click on it chooses in the same
+  dialog which of them to show, its right click offers Show all; a double click or Expand opens a box fully.
   Added neighbours open no box, so they gather in the nearest closed box and their edges merge. In Picked, a node
   without open children shows in its label how many neighbours of each direction are not shown (`←212 →9`), counted
   from its shown contents only. An edge's action (right click and the details): Show only this edge (or these n
@@ -225,7 +230,8 @@ IntelliJ plugin.
   Selections and changes of Show form one trail with undo and redo (buttons top right, Ctrl+Z, Ctrl+Shift+Z or
   Ctrl+Y). A right click selects without moving the view.
 - Source: Ctrl+click, F4 or the Source button opens a node, or an edge with one place; a click on an edge lists its
-  places in the details; a right click offers places and node actions. In a diff, a changed node or edge (and each of
+  places in the details (of its first 50 merged edges, changed ones first, so an edge of ten thousand calls asks
+  for and draws only those); a right click offers places and node actions. In a diff, a changed node or edge (and each of
   its places in the details) opens the diff of its file instead; the right click on a changed node still offers its
   source. A picked change of an edge selects both ends and draws that edge even when its kind is switched off.
 - A method opens as a flowchart over the graph (double click on a method without children, or the details button).
