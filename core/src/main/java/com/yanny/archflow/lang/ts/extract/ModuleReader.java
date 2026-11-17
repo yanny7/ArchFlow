@@ -3,8 +3,6 @@ package com.yanny.archflow.lang.ts.extract;
 import com.yanny.archflow.lang.treesitter.CaptureTree.Syn;
 import com.yanny.archflow.lang.ts.facts.Export;
 import com.yanny.archflow.lang.ts.facts.FieldFacts;
-import com.yanny.archflow.lang.FlowFact;
-import com.yanny.archflow.lang.ts.facts.CallFact;
 import com.yanny.archflow.lang.ts.facts.FunctionFacts;
 import com.yanny.archflow.lang.ts.facts.Import;
 import com.yanny.archflow.lang.ts.facts.ModuleFacts;
@@ -197,18 +195,19 @@ final class ModuleReader {
 
     private FunctionFacts function(Syn holder, Syn lambda, String name) {
         TSNode node = lambda == null ? null : lambda.node;
-        List<Param> params = node == null ? List.of() : syntax.params(syntax.parameters(node));
+        TSNode parameters = node == null ? null : syntax.parameters(node);
         TypeRef returnType = node == null ? null : syntax.ref(syntax.field(node, "return_type"));
-        return new FunctionFacts(name, params, returnType, location(holder), false,
-                FlowReader.read(syntax, params, holder.children, lambda));
+        FlowReader.Body body = FlowReader.read(syntax, file, parameters, holder.children, lambda);
+        return new FunctionFacts(name, syntax.params(parameters), returnType, location(holder), false, body.flow(), body.nested());
     }
 
     private FunctionFacts function(Syn syn, String name, List<Syn> items, Syn primary) {
-        List<Param> params = syntax.params(syntax.parameters(syn.node));
+        TSNode parameters = syntax.parameters(syn.node);
         TypeRef returnType = syntax.ref(syntax.field(syn.node, "return_type"));
         boolean declared = syntax.field(syn.node, "body") == null;
-        List<FlowFact<CallFact>> body = declared ? List.of() : FlowReader.read(syntax, params, items, primary);
-        return new FunctionFacts(name, params, returnType, location(syn), declared, body);
+        FlowReader.Body body = declared ? new FlowReader.Body(List.of(), List.of())
+                : FlowReader.read(syntax, file, parameters, items, primary);
+        return new FunctionFacts(name, syntax.params(parameters), returnType, location(syn), declared, body.flow(), body.nested());
     }
 
     private static void add(Map<String, FunctionFacts> functions, FunctionFacts function) {
@@ -329,10 +328,10 @@ final class ModuleReader {
         if (items.isEmpty()) {
             return;
         }
-        List<FlowFact<CallFact>> flow = FlowReader.read(syntax, List.of(), items, null);
-        if (!flow.isEmpty()) {
+        FlowReader.Body body = FlowReader.read(syntax, file, null, items, null);
+        if (!body.flow().isEmpty() || !body.nested().isEmpty()) {
             Location location = new Location(file, items.getFirst().line, items.getLast().endLine);
-            functions.put(name, new FunctionFacts(name, List.of(), null, location, false, flow));
+            functions.put(name, new FunctionFacts(name, List.of(), null, location, false, body.flow(), body.nested()));
         }
     }
 

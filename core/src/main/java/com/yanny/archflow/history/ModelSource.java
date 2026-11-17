@@ -26,7 +26,7 @@ import java.util.Set;
 
 public final class ModelSource {
     // Bump on any change to extraction, linking or the model: cached models are never invalidated otherwise.
-    public static final int FORMAT = 10;
+    public static final int FORMAT = 11;
 
     private interface Lister {
         List<SourceFile> list(List<String> paths, List<String> suffixes) throws IOException;

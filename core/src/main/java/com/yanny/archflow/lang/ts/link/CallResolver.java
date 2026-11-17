@@ -90,6 +90,7 @@ final class CallResolver {
         return switch (receiver) {
             case Receiver.Implicit ignored -> null;
             case Receiver.Unknown ignored -> null;
+            case Receiver.Local ignored -> null;
             case Receiver.This ignored -> context.type() == null ? null : new Held(new Symbol.Type(context.type()), null, null);
             case Receiver.Super ignored -> context.type() == null ? null
                     : typed(context.type().facts().superclass(), context.type().scope());

@@ -9,6 +9,7 @@ import com.yanny.archflow.lang.ts.facts.FunctionFacts;
 import com.yanny.archflow.lang.ts.facts.Import;
 import com.yanny.archflow.lang.ts.facts.NamespaceFacts;
 import com.yanny.archflow.lang.ts.facts.Param;
+import com.yanny.archflow.lang.ts.facts.Receiver;
 import com.yanny.archflow.lang.ts.facts.TsFacts;
 import com.yanny.archflow.lang.ts.facts.TypeRef;
 import com.yanny.archflow.lang.ts.facts.VariableFacts;
@@ -108,18 +109,32 @@ public final class TsLinker {
     }
 
     private boolean method(String id, String name, String container, FunctionFacts function, CallResolver.Context context) {
+        return method(id, name, container, container, function, context, List.of());
+    }
+
+    private boolean method(String id, String name, String parent, String container, FunctionFacts function,
+                           CallResolver.Context context, List<String> enclosing) {
         String signature = function.name() + "()";
         for (Param param : function.params()) {
             depend(container, context.scope(), param.type(), SiteKind.PARAMETER, param.name() + " of " + signature);
         }
         depend(container, context.scope(), function.returnType(), SiteKind.RETURN, "of " + signature);
-        if (!model.node(new Node(id, NodeKind.METHOD, name, container, function.location()))) {
+        if (!model.node(new Node(id, NodeKind.METHOD, name, parent, function.location()))) {
             return false;
         }
+        List<String> methods = new ArrayList<>(enclosing);
+        methods.add(id);
         if (!function.body().isEmpty()) {
-            model.flow(id, steps(function.body(), context, container, id));
+            model.flow(id, steps(function.body(), context, container, methods));
+        }
+        for (FunctionFacts inner : function.nested()) {
+            method(nestedId(id, inner.name()), inner.name(), id, container, inner, context, methods);
         }
         return true;
+    }
+
+    private static String nestedId(String method, String name) {
+        return method + "$" + name + "()";
     }
 
     private static String text(TypeRef ref) {
@@ -189,10 +204,13 @@ public final class TsLinker {
         };
     }
 
-    private List<Step> steps(List<FlowFact<CallFact>> facts, CallResolver.Context context, String container, String method) {
+    private List<Step> steps(List<FlowFact<CallFact>> facts, CallResolver.Context context, String container, List<String> methods) {
+        String method = methods.getLast();
         return ModelBuilder.steps(facts, fact -> {
             CallFact call = fact.call();
-            CallResolver.Target resolved = resolver.target(call, context);
+            CallResolver.Target resolved = call.receiver() instanceof Receiver.Local(int up)
+                    ? new CallResolver.Target(nestedId(methods.get(methods.size() - 1 - up), call.name()), false)
+                    : resolver.target(call, context);
             if (resolved.id() != null) {
                 model.call(method, container, resolved.id(), context.scope().file(), fact.line(), call.text());
             }

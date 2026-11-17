@@ -54,10 +54,17 @@ public final class TsExtractor {
             (return_statement) @return
             (throw_statement) @throw
             (ternary_expression) @ternary
+            (arguments (identifier) @ref)
+            (array (identifier) @ref)
+            (shorthand_property_identifier) @ref
+            (pair value: (identifier) @ref)
+            (return_statement (identifier) @ref)
+            (assignment_expression right: (identifier) @ref)
             """;
     private static final String ELEMENTS = """
             (jsx_opening_element) @element
             (jsx_self_closing_element) @element
+            (jsx_expression (identifier) @ref)
             """;
 
     private Grammar typescript;

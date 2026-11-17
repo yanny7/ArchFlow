@@ -49,12 +49,15 @@ class TsLanguageTest {
                         catch (e)
                           31 call app/flow.ts#describe()
                           31 throw new Error()
-                      34 call app/flow.ts#visit()
+                      37 call app/flow.ts#walk()$done()
                       38 if
                         mode > 0
                           38 call app/flow.ts#next()
                         else
                       38 return
+                      method done() 33-36
+                        34 call app/flow.ts#visit()
+                        35 return
                   package shapes
                     module circle.tsx app/shapes/circle.tsx:1-23
                       type Circle 3-17
@@ -95,6 +98,8 @@ class TsLanguageTest {
                 call app/flow.ts#walk() -> app/flow.ts#next()
                 call app/flow.ts#walk() -> app/flow.ts#skip()
                 call app/flow.ts#walk() -> app/flow.ts#visit()
+                call app/flow.ts#walk() -> app/flow.ts#walk()$done()
+                call app/flow.ts#walk()$done() -> app/flow.ts#visit()
                 call app/shapes/circle.tsx.Circle#<clinit>() -> app/shapes/circle.tsx.Circle#create()
                 call app/shapes/circle.tsx.Circle#onClick() -> app/shapes/shape.ts.Base#resize()
                 call app/shapes/circle.tsx.Geometry#unit() -> app/shapes/circle.tsx.Circle
@@ -193,6 +198,54 @@ class TsLanguageTest {
                 dependency libs/core/src/index.ts -> libs/core/src/store.ts
                 dependency libs/core/src/store.ts.Store -> libs/core/src/store.ts.Listener
                 override app/ui/view.tsx.View#changed() -> libs/core/src/store.ts.Listener#changed()""", TsFixtures.dump("linking"));
+    }
+
+    @Test
+    void namedNestedFunctionsAreMethodsInsideTheirFunctionAndDestructuredLocalsKeepTheirTypes() {
+        assertEquals("""
+                package app
+                  module list.tsx app/list.tsx:1-34
+                    method Editor() 31-34
+                      33 call ? onSubmit()
+                      33 return
+                    method List() 10-29
+                      11 call external useState()
+                      21 call app/list.tsx#List()$refresh()
+                      20 call external useEffect()
+                      23 call external items.filter()
+                      26 call app/list.tsx#List()$Row()
+                      26 call external visible.map()
+                      27 call app/list.tsx#List()$add()
+                      27 call app/list.tsx#Editor()
+                      25 return
+                      method Row() 24-24
+                        24 call app/list.tsx#List()$add()
+                      method add() 12-15
+                        13 call app/store.ts.Store#save()
+                        14 call app/list.tsx#List()$refresh()
+                        12 call external useCallback()
+                      method refresh() 16-19
+                        17 call app/store.ts.Store#load()
+                        17 call ? setItems()
+                        18 call app/list.tsx.ListProps#onDone()
+                    type ListProps 4-8
+                      method onDone() 7-7
+                  module store.ts app/store.ts:1-8
+                    type Store 1-8
+                      method load() 5-7
+                        6 return
+                      method save() 2-3
+                call app/list.tsx#List() -> app/list.tsx#Editor()
+                call app/list.tsx#List() -> app/list.tsx#List()$Row()
+                call app/list.tsx#List() -> app/list.tsx#List()$add()
+                call app/list.tsx#List() -> app/list.tsx#List()$refresh()
+                call app/list.tsx#List()$Row() -> app/list.tsx#List()$add()
+                call app/list.tsx#List()$add() -> app/list.tsx#List()$refresh()
+                call app/list.tsx#List()$add() -> app/store.ts.Store#save()
+                call app/list.tsx#List()$refresh() -> app/list.tsx.ListProps#onDone()
+                call app/list.tsx#List()$refresh() -> app/store.ts.Store#load()
+                dependency app/list.tsx -> app/store.ts.Store
+                dependency app/list.tsx.ListProps -> app/store.ts.Store""", TsFixtures.dump("react"));
     }
 
     @Test

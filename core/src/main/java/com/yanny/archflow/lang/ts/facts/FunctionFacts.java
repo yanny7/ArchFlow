@@ -7,7 +7,7 @@ import java.io.Serializable;
 import java.util.List;
 
 public record FunctionFacts(String name, List<Param> params, TypeRef returnType, Location location, boolean declared,
-                            List<FlowFact<CallFact>> body) implements Serializable {
+                            List<FlowFact<CallFact>> body, List<FunctionFacts> nested) implements Serializable {
     public static final String CONSTRUCTOR = "constructor";
     public static final String STATIC_INIT = "<clinit>";
     public static final String INSTANCE_INIT = "<instance-init>";
@@ -15,6 +15,7 @@ public record FunctionFacts(String name, List<Param> params, TypeRef returnType,
     public FunctionFacts {
         params = List.copyOf(params);
         body = List.copyOf(body);
+        nested = List.copyOf(nested);
     }
 
     public boolean overridable() {

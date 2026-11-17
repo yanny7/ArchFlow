@@ -32,4 +32,7 @@ public sealed interface Receiver extends Serializable {
 
     record Unknown() implements Receiver {
     }
+
+    record Local(int up) implements Receiver {
+    }
 }

@@ -42,7 +42,8 @@ IntelliJ plugin.
   There is no classpath and no compilation. Of several overloads, a call takes the first whose parameters accept the
   argument types it knows. In TypeScript, imports resolve relative paths, workspace packages (the `name` and entry of a
   `package.json`), re-exports and `export =`; a local is typed by its annotation, by `new`, `as` or by the declared
-  return type of a source function. In Ada, a name is looked up in the declarations of its package and its parents,
+  return type of a source function, and a name destructured from a typed value (`({store}: Props)`) by the type of
+  that member. In Ada, a name is looked up in the declarations of its package and its parents,
   then in the packages its `use` clauses name, then among library units; a generic instance stands for its generic,
   a renaming for what it renames, and `Obj.Op` for a primitive operation of `Obj`'s type (also through components,
   discriminants and access types). Overloads are chosen by argument count, then by the types of arguments that are
@@ -116,8 +117,13 @@ IntelliJ plugin.
     namespace a module in it; a class, interface, enum or type alias is a type (`src/app/view.tsx.View`). A method's id
     is `name()` without parameters, since TypeScript has no overloads: `constructor()`, `get x()`, `set x()`, module
     code and static fields `<clinit>()`, instance fields `<instance-init>()`. A const or class field initialised with
-    a function, also inside a call (`memo(() => …)`), is a method. A nested function is part of the flow around it
-    and a call of it is no step. A JSX element of a component (capitalised or `A.B`) is a call: of a function, or of
+    a function, also inside a call (`memo(() => …)`), is a method. Inside a function, a named nested function (a
+    `function` declaration, a const initialised with a function, or with a call whose first argument is a function
+    and whose callee is no local, such as `useCallback(() => …)`) is a method inside it
+    (`src/app/view.tsx#List()$onSave()`), so a function component opens like a class component. A call of it, and a
+    reference to it as an argument, array element, property value, JSX expression, return value or assigned value
+    (`onClick={onSave}`), is a call. Any other nested function, such as `useEffect(() => …)`, is part of the flow
+    around it. A JSX element of a component (capitalised or `A.B`) is a call: of a function, or of
     a class's `render()`. A call through an interface targets its method; `new` of a class without a constructor
     targets the class.
   - Ada: a package (spec, body and subunits together) or a library subprogram is a module whose id is its name as
@@ -324,7 +330,8 @@ IntelliJ plugin.
 - In the flowchart of a changed method, a changed arm condition shows as one arm removed and one added, an implicit
   `else` of the old version is not drawn, and a removed step after a new `return` or `throw` has no arrow into it.
 - In TypeScript: CommonJS (`require`, `module.exports`), `paths` aliases of `tsconfig.json`, types the compiler infers
-  (a local initialised by an unknown expression, a destructured local, an index signature), a class implementing an
+  (a local initialised by an unknown expression, a name destructured from such a local, an index signature), a
+  reference to a nested function in any other place (`if (onSave)`, `` `${total}` ``), a class implementing an
   interface without `implements`, and the members of an object literal outside a method.
 - In Ada: overload resolution by the types of expressions other than typed locals, calls of operators, calls through
   access-to-subprogram values, generic formal subprograms (external), `use type`, attribute subprograms, and in

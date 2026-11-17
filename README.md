@@ -10,7 +10,9 @@ command line, a web viewer and an IntelliJ plugin.
   packages), types and methods are boxes that open to what they contain. Edges are calls, dependencies and overrides,
   read from the source; an edge between closed boxes is merged into one.
 - **Java, TypeScript, JavaScript and Ada in one graph.** TypeScript imports resolve through relative paths, workspace
-  packages (the `name` in `package.json`) and re-exports; a JSX element is a call of its component. Ada names resolve
+  packages (the `name` in `package.json`) and re-exports; a JSX element is a call of its component. A function
+  component opens like a class component: its named handlers (`const onSave = useCallback(…)`) and nested functions
+  are methods inside it, and passing one (`onClick={onSave}`) counts as a call. Ada names resolve
   through `with`, `use`, parent units, generic instances, renamings and the prefixed notation `Obj.Op`.
 - **GNAT projects.** Given a `.gpr` project and its scenario variables (`--project kernel.gpr -XTARGET=…`), Archflow
   evaluates its source directories through `with`, `extends` and `case`, and reads only the Ada sources it builds;

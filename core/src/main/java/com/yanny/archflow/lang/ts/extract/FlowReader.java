@@ -4,46 +4,202 @@ import com.yanny.archflow.lang.treesitter.CaptureTree.Syn;
 import com.yanny.archflow.lang.FlowFact;
 import com.yanny.archflow.lang.ts.facts.CallFact;
 import com.yanny.archflow.lang.ts.facts.FunctionFacts;
-import com.yanny.archflow.lang.ts.facts.Param;
 import com.yanny.archflow.lang.ts.facts.Receiver;
 import com.yanny.archflow.lang.ts.facts.TypeRef;
+import com.yanny.archflow.model.Location;
 import org.treesitter.TSNode;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 
 final class FlowReader {
-    private final Syntax syntax;
-    private final Syn primary;
-    private final Map<String, Receiver> locals = new HashMap<>();
-    private final Set<String> localFunctions = new HashSet<>();
-    private boolean inLambda;
-
-    private FlowReader(Syntax syntax, Syn primary) {
-        this.syntax = syntax;
-        this.primary = primary;
+    record Body(List<FlowFact<CallFact>> flow, List<FunctionFacts> nested) {
     }
 
-    static List<FlowFact<CallFact>> read(Syntax syntax, List<Param> params, List<Syn> items, Syn primary) {
-        FlowReader reader = new FlowReader(syntax, primary);
-        params.forEach(reader::declare);
+    private record Found(Receiver receiver, boolean function) {
+    }
+
+    private final Syntax syntax;
+    private final String file;
+    private final Syn primary;
+    private final FlowReader outer;
+    private final Map<String, Receiver> locals = new HashMap<>();
+    private final Set<String> localFunctions = new HashSet<>();
+    private final Map<String, Syn> nested = new LinkedHashMap<>();
+    private final Set<Syn> done = new HashSet<>();
+    private final List<FunctionFacts> functions = new ArrayList<>();
+    private boolean inLambda;
+
+    private FlowReader(Syntax syntax, String file, Syn primary, FlowReader outer) {
+        this.syntax = syntax;
+        this.file = file;
+        this.primary = primary;
+        this.outer = outer;
+    }
+
+    static Body read(Syntax syntax, String file, TSNode parameters, List<Syn> items, Syn primary) {
+        return read(syntax, file, parameters, items, primary, null);
+    }
+
+    private static Body read(Syntax syntax, String file, TSNode parameters, List<Syn> items, Syn primary, FlowReader outer) {
+        FlowReader reader = new FlowReader(syntax, file, primary, outer);
+        reader.parameters(parameters);
         items.forEach(reader::scan);
+        items.forEach(reader::nest);
         List<FlowFact<CallFact>> out = new ArrayList<>();
         items.forEach(item -> reader.step(item, out));
-        return out;
+        reader.nested.values().forEach(reader::function);
+        return new Body(out, reader.functions);
     }
 
     static Receiver receiver(Syntax syntax, TSNode expression) {
-        return new FlowReader(syntax, null).receiver(expression);
+        return new FlowReader(syntax, null, null, null).receiver(expression);
     }
 
-    private void declare(Param param) {
-        locals.put(param.name(), param.type() == null ? new Receiver.Unknown() : new Receiver.Typed(param.type()));
+    private void parameters(TSNode parameters) {
+        if (parameters == null) {
+            return;
+        }
+        if (parameters.getType().equals("identifier")) {
+            locals.put(syntax.text(parameters), new Receiver.Unknown());
+            return;
+        }
+        for (TSNode param : Syntax.named(parameters)) {
+            TypeRef type = syntax.ref(syntax.field(param, "type"));
+            bind(syntax.field(param, "pattern"), type == null ? new Receiver.Unknown() : new Receiver.Typed(type));
+        }
+    }
+
+    private void bind(TSNode pattern, Receiver source) {
+        if (pattern == null) {
+            return;
+        }
+        switch (pattern.getType()) {
+            case "identifier" -> locals.put(syntax.text(pattern), source);
+            case "object_pattern" -> Syntax.named(pattern).forEach(part -> property(part, source));
+            case "array_pattern" -> Syntax.named(pattern).forEach(part ->
+                    bind(part, part.getType().equals("rest_pattern") ? source : new Receiver.Element(source)));
+            case "assignment_pattern" -> bind(syntax.field(pattern, "left"), source);
+            case "rest_pattern" -> bind(pattern.getNamedChildCount() == 0 ? null : pattern.getNamedChild(0), source);
+            default -> syntax.names(pattern, local -> locals.put(local, new Receiver.Unknown()));
+        }
+    }
+
+    private void property(TSNode part, Receiver source) {
+        switch (part.getType()) {
+            case "shorthand_property_identifier_pattern" -> locals.put(syntax.text(part), new Receiver.Field(source, syntax.text(part)));
+            case "object_assignment_pattern" -> {
+                TSNode left = syntax.field(part, "left");
+                if (left != null) {
+                    property(left, source);
+                }
+            }
+            case "pair_pattern" -> {
+                TSNode key = syntax.field(part, "key");
+                bind(syntax.field(part, "value"), key != null && key.getType().equals("property_identifier")
+                        ? new Receiver.Field(source, syntax.text(key)) : new Receiver.Unknown());
+            }
+            default -> syntax.names(part, local -> locals.put(local, new Receiver.Unknown()));
+        }
+    }
+
+    private void nest(Syn syn) {
+        switch (syn.kind) {
+            case "function" -> {
+                TSNode name = syntax.field(syn.node, "name");
+                if (name != null) {
+                    nested.putIfAbsent(syntax.text(name), syn);
+                    return;
+                }
+            }
+            case "variable" -> {
+                if (holdsFunction(syn)) {
+                    nested.putIfAbsent(syntax.text(syntax.field(syn.node, "name")), syn);
+                    return;
+                }
+            }
+            case "class" -> {
+                return;
+            }
+            default -> {
+            }
+        }
+        syn.children.forEach(this::nest);
+    }
+
+    private boolean holdsFunction(Syn variable) {
+        TSNode name = syntax.field(variable.node, "name");
+        TSNode value = syntax.field(variable.node, "value");
+        if (name == null || value == null || !name.getType().equals("identifier")) {
+            return false;
+        }
+        if (whole(variable, value) != null) {
+            return true;
+        }
+        TSNode arguments = syntax.field(value, "arguments");
+        Syn call = variable.at(value);
+        if (!value.getType().equals("call_expression") || call == null || arguments == null || arguments.getNamedChildCount() == 0) {
+            return false;
+        }
+        return whole(call, arguments.getNamedChild(0)) != null && wrapper(syntax.field(value, "function"));
+    }
+
+    private static Syn whole(Syn holder, TSNode value) {
+        Syn lambda = holder.at(value);
+        return lambda != null && lambda.kind.equals("lambda") && lambda.end == value.getEndByte() ? lambda : null;
+    }
+
+    private boolean wrapper(TSNode callee) {
+        if (callee == null) {
+            return false;
+        }
+        return switch (callee.getType()) {
+            case "identifier" -> find(syntax.text(callee)) == null;
+            case "member_expression" -> wrapper(syntax.field(callee, "object"));
+            default -> false;
+        };
+    }
+
+    private boolean nested(Syn syn) {
+        TSNode name = syntax.field(syn.node, "name");
+        return name != null && nested.get(syntax.text(name)) == syn;
+    }
+
+    private void function(Syn holder) {
+        if (!done.add(holder)) {
+            return;
+        }
+        boolean variable = holder.kind.equals("variable");
+        Syn lambda = variable ? whole(holder, syntax.field(holder.node, "value")) : null;
+        TSNode signature = variable ? lambda == null ? null : lambda.node : holder.node;
+        TSNode parameters = signature == null ? null : syntax.parameters(signature);
+        TypeRef returnType = signature == null ? null : syntax.ref(syntax.field(signature, "return_type"));
+        Body body = read(syntax, file, parameters, holder.children, lambda, this);
+        functions.add(new FunctionFacts(syntax.text(syntax.field(holder.node, "name")), syntax.params(parameters), returnType,
+                new Location(file, holder.line, holder.endLine), false, body.flow(), body.nested()));
+    }
+
+    private Found find(String name) {
+        int up = 0;
+        for (FlowReader reader = this; reader != null; reader = reader.outer, up++) {
+            if (reader.nested.containsKey(name)) {
+                return new Found(new Receiver.Local(up), true);
+            }
+            if (reader.localFunctions.contains(name)) {
+                return new Found(new Receiver.Unknown(), true);
+            }
+            Receiver local = reader.locals.get(name);
+            if (local != null) {
+                return new Found(local, false);
+            }
+        }
+        return null;
     }
 
     private void scan(Syn syn) {
@@ -171,17 +327,33 @@ final class FlowReader {
                 }
             }
             case "variable" -> {
+                if (nested(syn)) {
+                    function(syn);
+                    return;
+                }
                 children(syn, out);
                 TSNode name = syntax.field(syn.node, "name");
-                if (name != null && name.getType().equals("identifier")) {
-                    TSNode type = syntax.field(syn.node, "type");
-                    TSNode value = syntax.field(syn.node, "value");
-                    TypeRef declared = syntax.ref(type);
-                    locals.put(syntax.text(name), declared != null ? new Receiver.Typed(declared)
-                            : value != null ? receiver(value) : new Receiver.Unknown());
+                TSNode value = syntax.field(syn.node, "value");
+                TypeRef declared = syntax.ref(syntax.field(syn.node, "type"));
+                bind(name, declared != null ? new Receiver.Typed(declared) : value != null ? receiver(value) : new Receiver.Unknown());
+            }
+            case "function" -> {
+                if (nested(syn)) {
+                    function(syn);
+                } else {
+                    lambda(syn, out);
                 }
             }
-            case "lambda", "function", "method" -> lambda(syn, out);
+            case "ref" -> {
+                String name = syntax.text(syn.node);
+                Found found = find(name);
+                FlowFact.Call<CallFact> reference = found != null && found.receiver() instanceof Receiver.Local local
+                        ? new FlowFact.Call<>(syn.line, new CallFact(local, name, name, false)) : null;
+                if (reference != null && (out.isEmpty() || !out.getLast().equals(reference))) {
+                    out.add(reference);
+                }
+            }
+            case "lambda", "method" -> lambda(syn, out);
             case "class", "interface", "alias", "enum", "property", "method_signature", "signature", "namespace", "import",
                  "export", "field", "static_block" -> {
             }
@@ -194,7 +366,7 @@ final class FlowReader {
             children(syn, out);
             return;
         }
-        syntax.params(syntax.parameters(syn.node)).forEach(this::declare);
+        parameters(syntax.parameters(syn.node));
         boolean outer = inLambda;
         inLambda = true;
         children(syn, out);
@@ -215,8 +387,15 @@ final class FlowReader {
         switch (function.getType()) {
             case "identifier" -> {
                 String name = syntax.text(function);
-                if (!localFunctions.contains(name)) {
-                    out.add(new FlowFact.Call<>(syn.line, new CallFact(implicit(name), name, text, false)));
+                Found found = find(name);
+                if (found == null) {
+                    out.add(new FlowFact.Call<>(syn.line, new CallFact(new Receiver.Implicit(), name, text, false)));
+                } else if (found.receiver() instanceof Receiver.Local) {
+                    out.add(new FlowFact.Call<>(syn.line, new CallFact(found.receiver(), name, text, false)));
+                } else if (!found.function() && found.receiver() instanceof Receiver.Field(Receiver owner, String member)) {
+                    out.add(new FlowFact.Call<>(syn.line, new CallFact(owner, member, text, false)));
+                } else if (!found.function()) {
+                    out.add(new FlowFact.Call<>(syn.line, new CallFact(new Receiver.Unknown(), name, text, false)));
                 }
             }
             case "member_expression" -> out.add(new FlowFact.Call<>(syn.line, new CallFact(receiver(syntax.field(function, "object")),
@@ -237,19 +416,20 @@ final class FlowReader {
         switch (name.getType()) {
             case "identifier" -> {
                 String component = syntax.text(name);
-                if (Character.isUpperCase(component.charAt(0)) && !localFunctions.contains(component)) {
-                    out.add(new FlowFact.Call<>(syn.line, new CallFact(implicit(component), component, text, true)));
+                Found found = find(component);
+                if (!Character.isUpperCase(component.charAt(0))
+                        || found != null && found.function() && !(found.receiver() instanceof Receiver.Local)) {
+                    return;
                 }
+                Receiver receiver = found == null ? new Receiver.Implicit()
+                        : found.receiver() instanceof Receiver.Local ? found.receiver() : new Receiver.Unknown();
+                out.add(new FlowFact.Call<>(syn.line, new CallFact(receiver, component, text, true)));
             }
             case "member_expression" -> out.add(new FlowFact.Call<>(syn.line, new CallFact(receiver(syntax.field(name, "object")),
                     syntax.text(syntax.field(name, "property")), text, true)));
             default -> {
             }
         }
-    }
-
-    private Receiver implicit(String name) {
-        return locals.containsKey(name) ? new Receiver.Unknown() : new Receiver.Implicit();
     }
 
     private void ifChain(Syn syn, List<FlowFact<CallFact>> out) {
@@ -296,7 +476,8 @@ final class FlowReader {
         return switch (expression.getType()) {
             case "identifier" -> {
                 String name = syntax.text(expression);
-                yield locals.getOrDefault(name, new Receiver.Name(name));
+                Found found = find(name);
+                yield found == null ? new Receiver.Name(name) : found.function() ? new Receiver.Unknown() : found.receiver();
             }
             case "this" -> new Receiver.This();
             case "super" -> new Receiver.Super();
@@ -306,7 +487,7 @@ final class FlowReader {
                 TSNode function = syntax.field(expression, "function");
                 if (function != null && function.getType().equals("identifier")) {
                     String name = syntax.text(function);
-                    yield locals.containsKey(name) ? new Receiver.Unknown() : new Receiver.Result(new Receiver.Implicit(), name);
+                    yield find(name) != null ? new Receiver.Unknown() : new Receiver.Result(new Receiver.Implicit(), name);
                 }
                 if (function != null && function.getType().equals("member_expression")) {
                     yield new Receiver.Result(receiver(syntax.field(function, "object")), syntax.text(syntax.field(function, "property")));
